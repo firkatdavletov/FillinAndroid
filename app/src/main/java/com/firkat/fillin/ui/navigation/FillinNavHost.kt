@@ -286,7 +286,7 @@ fun FillinNavHost(
         entryProvider =
         entryProvider {
             entry<AppRoute.Launch>(metadata = metadata { put(LaunchScreenKey, true) }) {
-                LaunchRoute(launch) { navigation.observeLaunch(launch) }
+                LaunchRoute { navigation.observeLaunch(launch) }
             }
             entry<AppRoute.DailyLimitDetails> { route ->
                 val models: MainBudgetViewModelStore = viewModel(key = "daily-limit-details")

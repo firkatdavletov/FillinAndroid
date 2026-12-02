@@ -48,7 +48,7 @@ class LaunchViewModel(
 ) : ViewModel() {
     private val launchState = MutableStateFlow<LaunchState>(LaunchState.WaitingForAccess)
     internal val state = launchState.asStateFlow()
-    private val retries = MutableStateFlow(0)
+    private val setupRechecks = MutableStateFlow(0)
     private var observer: Job? = null
 
     internal fun start() {
@@ -56,8 +56,8 @@ class LaunchViewModel(
         observer = viewModelScope.launch { observeBudget() }
     }
 
-    internal fun retry() {
-        if (state.value is LaunchState.Failed) retries.update { it + 1 }
+    internal fun recheckAfterSetup() {
+        if (state.value is LaunchState.Failed) setupRechecks.update { it + 1 }
     }
 
     private suspend fun observeBudget() {
@@ -65,7 +65,7 @@ class LaunchViewModel(
         var previousSession: AuthSession? = null
         var hasCheckedBudget = false
         var canOfferInitialAuth = true
-        combine(auth.session, retries, ::Pair).collectLatest { (session, _) ->
+        combine(auth.session, setupRechecks, ::Pair).collectLatest { (session, _) ->
             val previousState = state.value
             val signedOut = previousSession is AuthSession.Authenticated && session !is AuthSession.Authenticated
             previousSession = session

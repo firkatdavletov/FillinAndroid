@@ -114,7 +114,7 @@ class LaunchViewModelTest {
         assertFalse(completedGuestCheck)
     }
 
-    @Test fun `storage error can be retried`() = runTest {
+    @Test fun `storage error can recover after the user sets up a budget`() = runTest {
         var reads = 0
         val model = model {
             if (++reads == 1) error("Could not read budget")
@@ -123,7 +123,7 @@ class LaunchViewModelTest {
         }
         runCurrent()
         assertTrue(model.state.value is LaunchState.Failed)
-        model.retry()
+        model.recheckAfterSetup()
         runCurrent()
         assertEquals(LaunchDestination.Main, model.destination)
         assertEquals(2, reads)

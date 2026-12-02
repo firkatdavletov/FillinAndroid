@@ -12,7 +12,6 @@ import com.firkat.fillin.feature.budgetsetup.domain.BudgetSetupMode
 import com.firkat.fillin.feature.budgetsetup.ui.interactor.SetupAuthTarget
 import com.firkat.fillin.feature.budgetsetup.ui.interactor.SetupPage
 import com.firkat.fillin.feature.launch.domain.LocalBudgetRestorer
-import com.firkat.fillin.feature.launch.presentation.LaunchState
 import com.firkat.fillin.feature.launch.presentation.LaunchViewModel
 import com.firkat.fillin.feature.main.ui.AppDestination
 import com.firkat.fillin.feature.plannedoperations.domain.model.PlannedOperationType
@@ -127,17 +126,32 @@ class AppNavigationViewModelTest {
         assertEquals(listOf(AppRoute.Main), model.backStack)
     }
 
-    @Test fun `storage failure stays at Launch and supports retry`() = runTest {
+    @Test fun `storage failure opens Auth and guest setup restores budget readiness`() = runTest {
         var reads = 0
         val model = model(FakeAuth()) { if (++reads == 1) error("Storage unavailable") else true }
         model.onLaunchShown()
         runCurrent()
-        assertTrue(model.launch.state.value is LaunchState.Failed)
-        assertEquals(listOf(AppRoute.Launch), model.backStack)
-        model.launch.retry()
+        assertEquals(listOf(AppRoute.Auth), model.backStack)
+        assertFalse(model.resolvingBudget.value)
+
+        model.continueAsGuest()
+        assertEquals(listOf(AppRoute.BudgetSetup(BudgetSetupMode.Local)), model.backStack)
+        model.finishSetup()
         runCurrent()
-        assertFalse(model.launch.state.value is LaunchState.Failed)
         assertEquals(listOf(AppRoute.Main), model.backStack)
+        model.openOperationCreate()
+        assertEquals(listOf(AppRoute.Main, AppRoute.OperationCreate), model.backStack)
+    }
+
+    @Test fun `storage failure opens local setup when cloud access is disabled`() = runTest {
+        val access = object : AppAccess {
+            override val mode = MutableStateFlow(AppMode.OfflineFree)
+        }
+        val model = model(FakeAuth(), access = access) { error("Storage unavailable") }
+        model.onLaunchShown()
+        runCurrent()
+        assertEquals(listOf(AppRoute.BudgetSetup(BudgetSetupMode.Local)), model.backStack)
+        assertFalse(model.resolvingBudget.value)
     }
 
     @Test fun `a restored user cancels an obsolete device budget check`() = runTest {
@@ -483,36 +497,29 @@ class AppNavigationViewModelTest {
         assertEquals(listOf(AppRoute.BudgetSetup(BudgetSetupMode.Local)), model.backStack)
     }
 
-    @Test fun `readiness failure shows launch error and retry restores budget`() = runTest {
-        var attempts = 0
+    @Test fun `readiness failure opens Auth and allows continuing with the current account`() = runTest {
         val model = model(
             FakeAuth(AuthSession.Authenticated(USER)),
-            source = ActiveBudgetReadiness {
-                flow { if (++attempts == 1) error("Room unavailable") else emit(true) }
-            }
+            source = ActiveBudgetReadiness { flow { error("Room unavailable") } }
         ) { error("Unused") }
         model.onLaunchShown()
         runCurrent()
-        assertTrue(model.launch.state.value is LaunchState.Failed)
-        model.launch.retry()
-        runCurrent()
-        assertEquals(listOf(AppRoute.Main), model.backStack)
-        assertFalse(model.launch.state.value is LaunchState.Failed)
+        assertEquals(listOf(AppRoute.Auth), model.backStack)
+        assertFalse(model.resolvingBudget.value)
+        model.continueWithAccount()
+        assertEquals(listOf(AppRoute.BudgetSetup(BudgetSetupMode.Cloud)), model.backStack)
     }
 
-    @Test fun `retry restores initial Auth or local setup according to the guest choice`() = runTest {
+    @Test fun `readiness failure replaces the current start flow with Auth`() = runTest {
         for (continueAsGuest in listOf(false, true)) {
             val failure = CompletableDeferred<Unit>()
-            var checks = 0
             val model = model(
                 FakeAuth(),
                 source = ActiveBudgetReadiness {
                     flow {
                         emit(false)
-                        if (++checks == 1) {
-                            failure.await()
-                            error("Room unavailable")
-                        }
+                        failure.await()
+                        error("Room unavailable")
                     }
                 }
             ) { false }
@@ -523,24 +530,18 @@ class AppNavigationViewModelTest {
 
             failure.complete(Unit)
             runCurrent()
-            assertEquals(AppRoute.Launch, model.backStack.last())
-            assertTrue(model.launch.state.value is LaunchState.Failed)
-            model.launch.retry()
-            runCurrent()
-
-            val expected = if (continueAsGuest) AppRoute.BudgetSetup(BudgetSetupMode.Local) else AppRoute.Auth
-            assertEquals(listOf(expected), model.backStack)
+            assertEquals(listOf(AppRoute.Auth), model.backStack)
+            assertFalse(model.configuringBudget)
         }
     }
 
-    @Test fun `failed account restoration cannot be bypassed with back and retry keeps Main`() = runTest {
+    @Test fun `back from Auth after failed account restoration cannot reopen the previous budget`() = runTest {
         val auth = FakeAuth()
-        var fail = true
         val model = model(
             auth,
             source = ActiveBudgetReadiness {
                 flow {
-                    if (auth.session.value is AuthSession.Authenticated && fail) error("Room unavailable")
+                    if (auth.session.value is AuthSession.Authenticated) error("Room unavailable")
                     emit(true)
                 }
             }
@@ -550,13 +551,9 @@ class AppNavigationViewModelTest {
         model.openAuthentication()
         auth.signInWithGoogle("synthetic")
         runCurrent()
-        assertTrue(model.launch.state.value is LaunchState.Failed)
+        assertEquals(listOf(AppRoute.Auth), model.backStack)
         model.back()
-        assertEquals(AppRoute.Launch, model.backStack.last())
-        fail = false
-        model.launch.retry()
-        runCurrent()
-        assertEquals(listOf(AppRoute.Main), model.backStack)
+        assertEquals(listOf(AppRoute.Auth), model.backStack)
     }
 
     @Test fun `bottom sheet is a single entry above Main and ignores stale dismiss callbacks`() = runTest {

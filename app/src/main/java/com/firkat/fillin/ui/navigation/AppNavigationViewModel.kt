@@ -22,7 +22,6 @@ import com.firkat.fillin.feature.operationhistory.domain.repository.CreateOperat
 import com.firkat.fillin.feature.plannedoperations.domain.model.PlannedOperationType
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -42,7 +41,7 @@ class AppNavigationViewModel(
         private set
     private val resolving = MutableStateFlow(true)
     val resolvingBudget = resolving.asStateFlow()
-    private var observer: Job? = null
+    private var launchModel: LaunchViewModel? = null
     private var budgetReady = false
     private var checkedSession: AuthSession? = null
     internal var mainDestination by mutableStateOf(
@@ -173,7 +172,10 @@ class AppNavigationViewModel(
     }
 
     fun finishSetup() {
-        if (setupActive && entries.last().isBudgetSetup()) budgetChosen()
+        if (setupActive && entries.last().isBudgetSetup()) {
+            budgetChosen()
+            launchModel?.recheckAfterSetup()
+        }
     }
 
     private fun clearSetup() {
@@ -213,8 +215,9 @@ class AppNavigationViewModel(
     }
 
     internal fun observeLaunch(launch: LaunchViewModel) {
-        if (observer != null) return
-        observer = viewModelScope.launch {
+        if (launchModel != null) return
+        launchModel = launch
+        viewModelScope.launch {
             var attempt: LaunchAttempt? = null
             var receivedReadiness = false
             var accountChanged = false
@@ -241,10 +244,15 @@ class AppNavigationViewModel(
                         resolving.value = true
                     }
                     is LaunchState.Failed -> {
-                        checkedSession = null
+                        checkedSession = session
                         budgetReady = false
                         resolving.value = false
-                        if (entries.last() != AppRoute.Launch) entries.add(AppRoute.Launch)
+                        if (cloudAllowed) {
+                            clearSetup()
+                            replaceWith(AppRoute.Auth)
+                        } else {
+                            openSetup(BudgetSetupMode.Local)
+                        }
                     }
                     is LaunchState.Ready -> {
                         checkedSession = session
