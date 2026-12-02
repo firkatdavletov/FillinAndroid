@@ -3,7 +3,7 @@
     android:paddingMode="stack">
     <item>
         <inset
-            android:drawable="@drawable/saldomi_ic_foreground"
+            android:drawable="@drawable/fm_launcher_foreground"
             android:insetLeft="9.26%"
             android:insetRight="9.26%"
             android:insetBottom="18.52%" />
