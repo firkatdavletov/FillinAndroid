@@ -33,6 +33,7 @@ import com.firkat.fillin.feature.budgetsetup.data.RoomActiveBudgetReadiness
 import com.firkat.fillin.feature.budgetsetup.domain.BudgetSetupMode
 import com.firkat.fillin.feature.categories.domain.model.CategoryKind
 import com.firkat.fillin.feature.launch.data.RoomLocalBudgetRestorer
+import com.firkat.fillin.feature.launch.presentation.LaunchViewModel
 import com.firkat.fillin.feature.operationhistory.domain.model.Operation
 import com.firkat.fillin.feature.operationhistory.domain.model.OperationHistoryFilter
 import com.firkat.fillin.feature.operationhistory.domain.model.OperationType
@@ -351,10 +352,16 @@ class AppNavigationUiTest {
                         )
                     }
                     viewModel {
-                        AppNavigationViewModel(
+                        LaunchViewModel(
                             auth,
                             RoomLocalBudgetRestorer(env.registry, BudgetDatabaseFactory(env.context), env.manager),
                             RoomActiveBudgetReadiness(env.manager),
+                            access
+                        )
+                    }
+                    viewModel {
+                        AppNavigationViewModel(
+                            auth,
                             get(),
                             access = access,
                             activeBudget = env.manager
@@ -481,6 +488,14 @@ class AppNavigationUiTest {
         }
         if (restoration == null) compose.setContent(hostContent) else restoration.setContent(hostContent)
         if (!waitForSetup) return
+        if (!expectMain) {
+            compose.waitUntil(5000) {
+                navigation.backStack.last() in listOf(AppRoute.Auth, AppRoute.BudgetSetup(BudgetSetupMode.Local))
+            }
+            if (navigation.backStack.last() == AppRoute.Auth) {
+                compose.onNodeWithText("Продолжить без авторизации").performClick()
+            }
+        }
         compose.waitUntil(5000) {
             compose.onAllNodesWithTag(if (expectMain) "main_screen" else "budget_setup_screen")
                 .fetchSemanticsNodes().isNotEmpty()
@@ -494,15 +509,15 @@ class AppNavigationUiTest {
         env.close()
     }
 
-    @Test fun coldLaunchWithLocalBudgetOpensMainAndGuestAuthReturnsToCloud() {
+    @Test fun coldLaunchWithLocalBudgetOpensMainAndBackFromAuthReturnsToProfile() {
         show(createdBudget = true)
-        compose.onNodeWithTag("tab_Profile").performClick()
-        compose.onNodeWithText("Авторизоваться").performClick()
+        compose.onNodeWithContentDescription("Profile").performClick()
+        compose.onNodeWithText("Авторизоваться").performScrollTo().performClick()
         compose.onNodeWithTag("auth_screen").assertIsDisplayed()
-        compose.onNodeWithText("Профиль").assertDoesNotExist()
+        compose.onNodeWithTag("profile_screen").assertDoesNotExist()
         compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
-        compose.onNodeWithText("Авторизоваться").assertIsDisplayed()
-        compose.onNodeWithTag("tab_Profile").assertIsSelected()
+        compose.onNodeWithTag("profile_screen").assertIsDisplayed()
+        assertEquals(listOf(AppRoute.Main, AppRoute.Profile), navigation.backStack)
     }
 
     @Test fun localLaunchOpensMainWhileFirebaseRestores() {
@@ -510,7 +525,8 @@ class AppNavigationUiTest {
         show(createdBudget = true)
         compose.onNodeWithTag("main_screen").assertIsDisplayed()
         compose.runOnIdle { env.auth.login("owner") }
-        compose.waitUntil(5000) { compose.onAllNodesWithText("Профиль").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(5000) { authModel.state.value.session is AuthSession.Authenticated }
+        compose.onNodeWithTag("main_screen").assertIsDisplayed()
         assertEquals(listOf(AppRoute.Main), navigation.backStack)
         assertEquals(0, pickerCalls)
     }
@@ -529,10 +545,10 @@ class AppNavigationUiTest {
     @Test fun logoutClearsMainHistoryEvenWhenTheLocalBudgetStillExists() {
         env.auth.login("owner")
         show(createdBudget = true)
-        compose.onNodeWithTag("tab_Profile").performClick()
-        compose.onNodeWithContentDescription("Выйти из аккаунта").performClick()
+        compose.onNodeWithContentDescription("Profile").performClick()
+        compose.onNodeWithTag("sign_out_profile").performScrollTo().performClick()
         compose.onNodeWithTag("sign_out_confirm").performClick()
-        compose.onNodeWithTag("main_screen").assertIsDisplayed()
+        compose.waitUntil(5000) { compose.onNodeWithTag("main_screen").isDisplayed() }
         compose.runOnIdle { navigation.back() }
         assertEquals(listOf(AppRoute.Main), navigation.backStack)
         assertEquals(AuthSession.Anonymous, auth.session.value)
@@ -565,6 +581,7 @@ class AppNavigationUiTest {
 
     @Test fun missingFirebaseConfigurationStillAllowsGuestSetup() {
         env.auth.session.value = AuthSession.Unavailable
+        access.revoke()
         show()
         compose.onNodeWithTag("auth_screen").assertDoesNotExist()
         compose.onNodeWithText("Настройте свой бюджет").assertIsDisplayed()
@@ -616,7 +633,8 @@ class AppNavigationUiTest {
                 cancellations++
             }
         }
-        show()
+        show(waitForSetup = false)
+        compose.waitUntil(5000) { compose.onAllNodesWithTag("auth_screen").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Продолжить с Google").performClick()
         compose.waitUntil { pickerCalls == 1 }
         compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
@@ -679,7 +697,8 @@ class AppNavigationUiTest {
     }
 
     @Test fun errorWhileAuthStoppedIsShownOnceAfterRestart() {
-        show()
+        show(waitForSetup = false)
+        compose.waitUntil(5000) { compose.onAllNodesWithTag("auth_screen").fetchSemanticsNodes().isNotEmpty() }
         compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         compose.runOnUiThread {
             authModel.onAction(AuthAction.GoogleClicked)
@@ -725,8 +744,11 @@ class AppNavigationUiTest {
         assertEquals(0, pickerCalls)
     }
 
-    @Test fun guestCreatesBudgetAfterOneClickAndBackCannotReopenSetup() {
-        show()
+    @Test fun coldLaunchOffersAuthAndGuestCanCreateBudget() {
+        show(waitForSetup = false)
+        compose.waitUntil(5000) { compose.onAllNodesWithTag("auth_screen").fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(listOf(AppRoute.Auth), navigation.backStack)
+        compose.onNodeWithText("Продолжить без авторизации").performClick()
         compose.onNodeWithText("Настройте свой бюджет").assertIsDisplayed()
         compose.onNodeWithText("Продолжить без авторизации").assertDoesNotExist()
         compose.onNodeWithText("Профиль").assertDoesNotExist()
@@ -863,7 +885,7 @@ class AppNavigationUiTest {
         compose.onNodeWithTag("auth_screen").assertDoesNotExist()
     }
 
-    @Test fun startupWaitsForCachedAccessBeforeShowingSetup() {
+    @Test fun startupWaitsForCachedAccessBeforeShowingAuth() {
         access.initialized.value = false
         access.mode.value = AppMode.OfflineFree
         show(waitForSetup = false)
@@ -875,7 +897,7 @@ class AppNavigationUiTest {
             access.initialized.value = true
         }
         compose.waitUntil(5000) {
-            compose.onAllNodesWithTag("setup_cloud").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithTag("auth_screen").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithTag("launch_screen").assertDoesNotExist()
     }

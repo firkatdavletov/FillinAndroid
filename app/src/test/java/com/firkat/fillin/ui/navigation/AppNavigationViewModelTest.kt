@@ -12,6 +12,8 @@ import com.firkat.fillin.feature.budgetsetup.domain.BudgetSetupMode
 import com.firkat.fillin.feature.budgetsetup.ui.interactor.SetupAuthTarget
 import com.firkat.fillin.feature.budgetsetup.ui.interactor.SetupPage
 import com.firkat.fillin.feature.launch.domain.LocalBudgetRestorer
+import com.firkat.fillin.feature.launch.presentation.LaunchState
+import com.firkat.fillin.feature.launch.presentation.LaunchViewModel
 import com.firkat.fillin.feature.main.ui.AppDestination
 import com.firkat.fillin.feature.plannedoperations.domain.model.PlannedOperationType
 import kotlinx.coroutines.CompletableDeferred
@@ -34,6 +36,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppNavigationViewModelTest {
     private val models = ViewModelStore()
+    private val launchModels = mutableMapOf<AppNavigationViewModel, LaunchViewModel>()
 
     @Before fun setup() = Dispatchers.setMain(StandardTestDispatcher())
 
@@ -53,7 +56,7 @@ class AppNavigationViewModelTest {
         assertEquals(listOf(AppRoute.Main), model.backStack)
     }
 
-    @Test fun `local launch proceeds while Firebase restores its session`() = runTest {
+    @Test fun `cold launch without a budget waits for Firebase before showing setup to a restored user`() = runTest {
         val auth = FakeAuth(AuthSession.Loading)
         var reads = 0
         val model = model(auth) {
@@ -63,7 +66,7 @@ class AppNavigationViewModelTest {
         assertEquals(listOf(AppRoute.Launch), model.backStack)
         model.onLaunchShown()
         runCurrent()
-        assertEquals(listOf(AppRoute.BudgetSetup(BudgetSetupMode.Local)), model.backStack)
+        assertEquals(listOf(AppRoute.Launch), model.backStack)
         assertEquals(1, reads)
         auth.session.value = AuthSession.Authenticated(USER)
         runCurrent()
@@ -80,13 +83,23 @@ class AppNavigationViewModelTest {
         }
     }
 
-    @Test fun `empty device opens local setup including without Firebase configuration`() = runTest {
-        for (session in listOf(AuthSession.Anonymous, AuthSession.Unavailable)) {
-            val model = model(FakeAuth(session)) { false }
-            model.onLaunchShown()
-            runCurrent()
-            assertEquals(listOf(AppRoute.BudgetSetup(BudgetSetupMode.Local)), model.backStack)
+    @Test fun `empty device opens Auth and guest continues to local setup`() = runTest {
+        val model = model(FakeAuth()) { false }
+        model.onLaunchShown()
+        runCurrent()
+        assertEquals(listOf(AppRoute.Auth), model.backStack)
+        model.continueAsGuest()
+        assertEquals(listOf(AppRoute.BudgetSetup(BudgetSetupMode.Local)), model.backStack)
+    }
+
+    @Test fun `empty device opens local setup directly in OfflineFree`() = runTest {
+        val access = object : AppAccess {
+            override val mode = MutableStateFlow(AppMode.OfflineFree)
         }
+        val model = model(FakeAuth(AuthSession.Unavailable), access = access) { false }
+        model.onLaunchShown()
+        runCurrent()
+        assertEquals(listOf(AppRoute.BudgetSetup(BudgetSetupMode.Local)), model.backStack)
     }
 
     @Test fun `local budget restoration completes before opening Main`() = runTest {
@@ -105,11 +118,11 @@ class AppNavigationViewModelTest {
         val model = model(FakeAuth()) { if (++reads == 1) error("Storage unavailable") else true }
         model.onLaunchShown()
         runCurrent()
-        assertTrue(model.launchFailed.value)
+        assertTrue(model.launch.state.value is LaunchState.Failed)
         assertEquals(listOf(AppRoute.Launch), model.backStack)
-        model.retryLaunch()
+        model.launch.retry()
         runCurrent()
-        assertFalse(model.launchFailed.value)
+        assertFalse(model.launch.state.value is LaunchState.Failed)
         assertEquals(listOf(AppRoute.Main), model.backStack)
     }
 
@@ -130,6 +143,7 @@ class AppNavigationViewModelTest {
         val model = model(FakeAuth()) { false }
         model.onLaunchShown()
         runCurrent()
+        model.continueAsGuest()
         assertEquals(listOf(AppRoute.BudgetSetup(BudgetSetupMode.Local)), model.backStack)
         model.back()
         assertFalse(model.configuringBudget)
@@ -206,15 +220,7 @@ class AppNavigationViewModelTest {
     @Test fun `profile setup keeps its origin after restored authentication`() = runTest {
         val auth = FakeAuth()
         val saved = SavedStateHandle()
-        fun newNavigation() = AppNavigationViewModel(
-            auth,
-            LocalBudgetRestorer {
-                true
-            },
-            ActiveBudgetReadiness { MutableStateFlow(true) },
-            saved
-        )
-            .also { models.put("setup-${models.keys().size}", it) }
+        fun newNavigation() = model(auth, saved = saved) { true }
 
         val original = newNavigation()
         original.onLaunchShown()
@@ -248,12 +254,7 @@ class AppNavigationViewModelTest {
                 mode.value = AppMode.OfflineFree
             }
         }
-        val model = AppNavigationViewModel(
-            FakeAuth(AuthSession.Authenticated(USER)),
-            LocalBudgetRestorer { true },
-            ActiveBudgetReadiness { MutableStateFlow(true) },
-            access = access
-        ).also { models.put("access", it) }
+        val model = model(FakeAuth(AuthSession.Authenticated(USER)), access = access) { true }
         model.onLaunchShown()
         runCurrent()
         model.openProfile()
@@ -274,9 +275,9 @@ class AppNavigationViewModelTest {
         val model = model(FakeAuth(), ready) { false }
         model.onLaunchShown()
         runCurrent()
+        model.continueAsGuest()
         model.openOperationCreate()
         assertEquals(listOf(AppRoute.BudgetSetup(BudgetSetupMode.Local)), model.backStack)
-        model.continueAsGuest()
         ready.value = true
         runCurrent()
         model.openOperationCreate()
@@ -304,6 +305,7 @@ class AppNavigationViewModelTest {
         val model = model(FakeAuth()) { false }
         model.onLaunchShown()
         runCurrent()
+        model.continueAsGuest()
         model.openFamilyAccess()
         model.openCloudSync()
         assertEquals(listOf(AppRoute.BudgetSetup(BudgetSetupMode.Local)), model.backStack)
@@ -477,11 +479,11 @@ class AppNavigationViewModelTest {
         ) { error("Unused") }
         model.onLaunchShown()
         runCurrent()
-        assertTrue(model.launchFailed.value)
-        model.retryLaunch()
+        assertTrue(model.launch.state.value is LaunchState.Failed)
+        model.launch.retry()
         runCurrent()
         assertEquals(listOf(AppRoute.Main), model.backStack)
-        assertFalse(model.launchFailed.value)
+        assertFalse(model.launch.state.value is LaunchState.Failed)
     }
 
     @Test fun `failed account restoration cannot be bypassed with back and retry keeps Main`() = runTest {
@@ -501,11 +503,11 @@ class AppNavigationViewModelTest {
         model.openAuthentication()
         auth.signInWithGoogle("synthetic")
         runCurrent()
-        assertTrue(model.launchFailed.value)
+        assertTrue(model.launch.state.value is LaunchState.Failed)
         model.back()
         assertEquals(AppRoute.Launch, model.backStack.last())
         fail = false
-        model.retryLaunch()
+        model.launch.retry()
         runCurrent()
         assertEquals(listOf(AppRoute.Main), model.backStack)
     }
@@ -534,9 +536,9 @@ class AppNavigationViewModelTest {
         val model = model(FakeAuth(), ready) { false }
         model.onLaunchShown()
         runCurrent()
+        model.continueAsGuest()
         model.openOperationDetails("operation", "history", "budget")
         assertEquals(listOf(AppRoute.BudgetSetup(BudgetSetupMode.Local)), model.backStack)
-        model.continueAsGuest()
         ready.value = true
         runCurrent()
         model.finishSetup()
@@ -583,9 +585,9 @@ class AppNavigationViewModelTest {
         val model = model(FakeAuth(), ready) { false }
         model.onLaunchShown()
         runCurrent()
+        model.continueAsGuest()
         model.openPlannedOperationBottomSheet(PlannedOperationType.Income, "budget")
         assertEquals(listOf(AppRoute.BudgetSetup(BudgetSetupMode.Local)), model.backStack)
-        model.continueAsGuest()
         ready.value = true
         runCurrent()
         model.finishSetup()
@@ -679,16 +681,7 @@ class AppNavigationViewModelTest {
     @Test fun `pending setup login is restored before normal launch navigation`() = runTest {
         val saved = androidx.lifecycle.SavedStateHandle(mapOf("setup_active" to true, "setup_auth" to "Join"))
         val auth = FakeAuth(AuthSession.Authenticated(USER))
-        val restored =
-            AppNavigationViewModel(
-                auth,
-                LocalBudgetRestorer {
-                    false
-                },
-                ActiveBudgetReadiness { MutableStateFlow(true) },
-                saved
-            )
-        models.put("restored", restored)
+        val restored = model(auth, saved = saved) { false }
         restored.onLaunchShown()
         runCurrent()
         assertEquals(AppRoute.BudgetSetupJoin, restored.backStack.last())
@@ -699,10 +692,22 @@ class AppNavigationViewModelTest {
         auth: AuthRepository,
         ready: MutableStateFlow<Boolean> = MutableStateFlow(true),
         source: ActiveBudgetReadiness = ActiveBudgetReadiness { ready },
+        saved: SavedStateHandle = SavedStateHandle(),
+        access: AppAccess = object : AppAccess {
+            override val mode = MutableStateFlow(AppMode.InternalFull)
+        },
         restore: suspend () -> Boolean
-    ) = AppNavigationViewModel(auth, LocalBudgetRestorer { restore().also { ready.value = it } }, source).also {
-        models.put("navigation-${models.keys().size}", it)
+    ) = AppNavigationViewModel(auth, saved, access).also { navigation ->
+        val launch = LaunchViewModel(auth, LocalBudgetRestorer { restore().also { ready.value = it } }, source, access)
+        val key = models.keys().size
+        models.put("navigation-$key", navigation)
+        models.put("launch-$key", launch)
+        launchModels[navigation] = launch
     }
+
+    private val AppNavigationViewModel.launch get() = launchModels.getValue(this)
+
+    private fun AppNavigationViewModel.onLaunchShown() = observeLaunch(launch)
 
     private class FakeAuth(initial: AuthSession = AuthSession.Anonymous) : AuthRepository {
         override val session = MutableStateFlow(initial)

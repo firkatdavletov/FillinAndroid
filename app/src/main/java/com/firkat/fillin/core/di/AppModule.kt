@@ -23,8 +23,7 @@ import com.firkat.fillin.feature.budgetprofile.domain.BudgetProfileRegistry
 import com.firkat.fillin.feature.budgetsetup.data.RoomActiveBudgetReadiness
 import com.firkat.fillin.feature.budgetsetup.domain.ActiveBudgetReadiness
 import com.firkat.fillin.feature.budgettransfer.di.budgetTransferModule
-import com.firkat.fillin.feature.launch.data.RoomLocalBudgetRestorer
-import com.firkat.fillin.feature.launch.domain.LocalBudgetRestorer
+import com.firkat.fillin.feature.launch.di.launchModule
 import com.firkat.fillin.feature.operationhistory.data.remote.OperationSyncApi
 import com.firkat.fillin.feature.operationhistory.data.sync.AndroidOperationConnectivity
 import com.firkat.fillin.feature.operationhistory.data.sync.OperationConnectivity
@@ -60,23 +59,15 @@ val appModule =
             budgetModule,
             budgetConnectionModule,
             budgetTransferModule,
+            launchModule,
             profileModule
         )
         viewModel {
             AppNavigationViewModel(
                 auth = get(),
-                localBudget = get(),
-                budgetReadiness = get(),
                 savedState = get(),
                 access = get(),
                 activeBudget = get()
-            )
-        }
-        single<LocalBudgetRestorer> {
-            RoomLocalBudgetRestorer(
-                registry = get(),
-                databases = get(),
-                manager = get()
             )
         }
         single<ActiveBudgetReadiness> {

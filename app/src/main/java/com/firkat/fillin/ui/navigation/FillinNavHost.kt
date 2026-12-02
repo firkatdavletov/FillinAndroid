@@ -63,7 +63,8 @@ import com.firkat.fillin.feature.categories.ui.CategoriesRoute
 import com.firkat.fillin.feature.dailylimit.ui.DailyLimitDetailsRoute
 import com.firkat.fillin.feature.dashboard.widgets.balanceforecast.ui.ForecastDetailsRoute
 import com.firkat.fillin.feature.editcategory.ui.EditCategoryRoute
-import com.firkat.fillin.feature.launch.presentation.LaunchScreen
+import com.firkat.fillin.feature.launch.presentation.LaunchRoute
+import com.firkat.fillin.feature.launch.presentation.LaunchViewModel
 import com.firkat.fillin.feature.main.ui.MainScreen
 import com.firkat.fillin.feature.operationhistory.ui.OperationCreateRoute
 import com.firkat.fillin.feature.operationhistory.ui.OperationDetailsRoute
@@ -98,14 +99,14 @@ fun FillinNavHost(
         koinViewModel(
             viewModelStoreOwner = checkNotNull(LocalActivity.current as? ComponentActivity)
         ),
+    launch: LaunchViewModel =
+        koinViewModel(
+            viewModelStoreOwner = checkNotNull(LocalActivity.current as? ComponentActivity)
+        ),
     budgets: ActiveBudgetManager = koinInject()
 ) {
     val access: com.firkat.fillin.feature.appaccess.domain.AppAccess = koinInject()
     val accessInitialized by access.initialized.collectAsStateWithLifecycle()
-    if (!accessInitialized) {
-        LaunchScreen(failed = false, onShown = {}, onRetry = {})
-        return
-    }
     val setupState by setup.state.collectAsStateWithLifecycle()
     val state by auth.state.collectAsStateWithLifecycle()
     LaunchedEffect(navigation.backStack.lastOrNull()) {
@@ -131,13 +132,14 @@ fun FillinNavHost(
             setup.onAction(BudgetSetupAction.AuthReturned)
         }
     }
-    val launchFailed by navigation.launchFailed.collectAsStateWithLifecycle()
     val runtime by budgets.active.collectAsStateWithLifecycle()
     val mode by access.mode.collectAsStateWithLifecycle()
     val fullAccess = mode == com.firkat.fillin.feature.appaccess.domain.AppMode.InternalFull
     val readOnly = !fullAccess && runtime?.profile?.firebaseUid != null
     OperationPlanOfferCoordinator(navigation, budgets, runtime, readOnly)
-    LaunchedEffect(fullAccess, readOnly) { navigation.closeRestrictedRoutes() }
+    LaunchedEffect(accessInitialized, fullAccess, readOnly) {
+        if (accessInitialized) navigation.closeRestrictedRoutes()
+    }
     val mainModels: MainBudgetViewModelStore = viewModel(key = "main-budget-models")
     mainModels.bind(runtime.takeIf { AppRoute.Main in navigation.backStack })
     val snackbar = remember { SnackbarHostState() }
@@ -284,11 +286,7 @@ fun FillinNavHost(
         entryProvider =
         entryProvider {
             entry<AppRoute.Launch>(metadata = metadata { put(LaunchScreenKey, true) }) {
-                LaunchScreen(
-                    failed = launchFailed,
-                    onShown = navigation::onLaunchShown,
-                    onRetry = navigation::retryLaunch
-                )
+                LaunchRoute(launch) { navigation.observeLaunch(launch) }
             }
             entry<AppRoute.DailyLimitDetails> { route ->
                 val models: MainBudgetViewModelStore = viewModel(key = "daily-limit-details")
