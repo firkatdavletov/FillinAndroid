@@ -1,0 +1,15 @@
+<resources>
+    <string name="fm_preview_primary">Продолжить с Google</string>
+    <string name="fm_preview_outlined">Продолжить с email</string>
+    <string name="fm_preview_text">Продолжить без авторизации</string>
+    <string name="fm_preview_long_button">Продолжить без авторизации и настроить семейный бюджет на этом устройстве</string>
+    <string name="fm_preview_loading">Загрузка…</string>
+    <string name="fm_preview_loading_description">Проверяем состояние приложения и конфигурацию. Готовим первый экран.</string>
+    <string name="fm_preview_loading_short">Готовим первый экран.</string>
+    <string name="fm_preview_snackbar_error">Не удалось сохранить операцию.</string>
+    <string name="fm_preview_snackbar_success">Операция сохранена.</string>
+    <string name="fm_preview_snackbar_long">Не удалось сохранить операцию. Проверьте её данные и попробуйте ещё раз.</string>
+    <string name="fm_preview_title" translatable="false">Firk Money</string>
+    <string name="fm_preview_subtitle">Управление финансами</string>
+    <string name="fm_preview_brand" translatable="false">Firkat Labs</string>
+</resources>

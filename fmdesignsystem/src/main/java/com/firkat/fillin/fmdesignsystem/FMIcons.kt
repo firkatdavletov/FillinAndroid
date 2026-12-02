@@ -1,0 +1,22 @@
+package com.firkat.fillin.fmdesignsystem
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.res.painterResource
+
+object FMIcons {
+    val Home: Painter @Composable get() = painterResource(R.drawable.fm_ic_home)
+    val Wallet: Painter @Composable get() = painterResource(R.drawable.fm_ic_wallet)
+    val Operations: Painter @Composable get() = painterResource(R.drawable.fm_ic_operations)
+    val Plans: Painter @Composable get() = painterResource(R.drawable.fm_ic_plans)
+    val Forecast: Painter @Composable get() = painterResource(R.drawable.fm_ic_forecast)
+    val History: Painter @Composable get() = painterResource(R.drawable.fm_ic_history)
+    val Add: Painter @Composable get() = painterResource(R.drawable.fm_ic_add)
+    val Income: Painter @Composable get() = painterResource(R.drawable.fm_ic_income)
+    val Expense: Painter @Composable get() = painterResource(R.drawable.fm_ic_expense)
+    val Categories: Painter @Composable get() = painterResource(R.drawable.fm_ic_categories)
+    val Profile: Painter @Composable get() = painterResource(R.drawable.fm_ic_profile)
+    val Settings: Painter @Composable get() = painterResource(R.drawable.fm_ic_settings)
+    val Error: Painter @Composable get() = painterResource(R.drawable.fm_ic_error)
+    val Success: Painter @Composable get() = painterResource(R.drawable.fm_ic_success)
+}

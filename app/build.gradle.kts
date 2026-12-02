@@ -236,6 +236,7 @@ tracer {
 }
 
 dependencies {
+    implementation(project(":fmdesignsystem"))
     implementation(platform(libs.firebase.bom))
     implementation(libs.androidx.material3)
     implementation(libs.firebase.auth)

@@ -1,0 +1,5 @@
+<resources>
+    <color name="fm_launcher_background">#171C20</color>
+    <color name="fm_icon_accent">#FF5C35</color>
+    <color name="fm_icon_on_dark">#F4F6F7</color>
+</resources>

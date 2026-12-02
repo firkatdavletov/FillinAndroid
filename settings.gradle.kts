@@ -26,3 +26,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "Fillin"
 include(":app")
+include(":fmdesignsystem")
