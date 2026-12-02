@@ -92,6 +92,20 @@ class AppNavigationViewModelTest {
         assertEquals(listOf(AppRoute.BudgetSetup(BudgetSetupMode.Local)), model.backStack)
     }
 
+    @Test fun `Main closes if the local budget becomes unavailable while Firebase restores`() = runTest {
+        val ready = MutableStateFlow(true)
+        val model = model(FakeAuth(AuthSession.Loading), ready) { true }
+        model.onLaunchShown()
+        runCurrent()
+        assertEquals(listOf(AppRoute.Main), model.backStack)
+
+        ready.value = false
+        runCurrent()
+        assertEquals(listOf(AppRoute.BudgetSetup(BudgetSetupMode.Local)), model.backStack)
+        model.openOperationCreate()
+        assertEquals(listOf(AppRoute.BudgetSetup(BudgetSetupMode.Local)), model.backStack)
+    }
+
     @Test fun `empty device opens local setup directly in OfflineFree`() = runTest {
         val access = object : AppAccess {
             override val mode = MutableStateFlow(AppMode.OfflineFree)
@@ -484,6 +498,39 @@ class AppNavigationViewModelTest {
         runCurrent()
         assertEquals(listOf(AppRoute.Main), model.backStack)
         assertFalse(model.launch.state.value is LaunchState.Failed)
+    }
+
+    @Test fun `retry restores initial Auth or local setup according to the guest choice`() = runTest {
+        for (continueAsGuest in listOf(false, true)) {
+            val failure = CompletableDeferred<Unit>()
+            var checks = 0
+            val model = model(
+                FakeAuth(),
+                source = ActiveBudgetReadiness {
+                    flow {
+                        emit(false)
+                        if (++checks == 1) {
+                            failure.await()
+                            error("Room unavailable")
+                        }
+                    }
+                }
+            ) { false }
+            model.onLaunchShown()
+            runCurrent()
+            assertEquals(listOf(AppRoute.Auth), model.backStack)
+            if (continueAsGuest) model.continueAsGuest()
+
+            failure.complete(Unit)
+            runCurrent()
+            assertEquals(AppRoute.Launch, model.backStack.last())
+            assertTrue(model.launch.state.value is LaunchState.Failed)
+            model.launch.retry()
+            runCurrent()
+
+            val expected = if (continueAsGuest) AppRoute.BudgetSetup(BudgetSetupMode.Local) else AppRoute.Auth
+            assertEquals(listOf(expected), model.backStack)
+        }
     }
 
     @Test fun `failed account restoration cannot be bypassed with back and retry keeps Main`() = runTest {

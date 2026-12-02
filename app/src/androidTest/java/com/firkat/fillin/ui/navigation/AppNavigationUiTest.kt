@@ -99,7 +99,7 @@ class AppNavigationUiTest {
 
     @Test fun existingCloudSetupOffersFamilyCodeWithoutCreatingAnotherBudget() {
         env.auth.login("owner")
-        show()
+        show(expectedRoute = AppRoute.BudgetSetup(BudgetSetupMode.Local))
         compose.waitUntil(5000) {
             compose.onAllNodesWithText("Вступить в семейный бюджет").fetchSemanticsNodes().isNotEmpty()
         }
@@ -119,6 +119,7 @@ class AppNavigationUiTest {
             env.manager.restore()
         }
         show()
+        continueAsGuest()
         compose.onNodeWithTag("budget_setup_name").performScrollTo().performTextReplacement("Поездка")
         closeSoftKeyboard()
         compose.onNodeWithTag("setup_cloud").performScrollTo().performClick()
@@ -133,6 +134,7 @@ class AppNavigationUiTest {
 
     @Test fun cancelingAuthenticationFromSetupKeepsDraftAndDoesNotReopenAuth() {
         show()
+        continueAsGuest()
         compose.onNodeWithTag("budget_setup_name").performScrollTo().performTextReplacement("Поездка")
         closeSoftKeyboard()
         compose.onNodeWithTag("setup_cloud").performScrollTo().performClick()
@@ -145,6 +147,7 @@ class AppNavigationUiTest {
 
     @Test fun guestJoinAuthenticatesAndOpensTheInvitationPage() {
         show()
+        continueAsGuest()
         compose.onNodeWithTag("setup_open_join").performScrollTo().performClick()
         compose.onNodeWithTag("auth_screen").assertIsDisplayed()
         compose.onNodeWithText("Продолжить с Google").performClick()
@@ -315,8 +318,7 @@ class AppNavigationUiTest {
         createdBudget: Boolean = false,
         restoration: StateRestorationTester? = null,
         fontScale: Float = 1f,
-        expectMain: Boolean = createdBudget,
-        waitForSetup: Boolean = true
+        expectedRoute: AppRoute? = if (createdBudget) AppRoute.Main else AppRoute.Auth
     ) {
         compose.runOnUiThread {
             compose.activity.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -487,19 +489,20 @@ class AppNavigationUiTest {
             }
         }
         if (restoration == null) compose.setContent(hostContent) else restoration.setContent(hostContent)
-        if (!waitForSetup) return
-        if (!expectMain) {
-            compose.waitUntil(5000) {
-                navigation.backStack.last() in listOf(AppRoute.Auth, AppRoute.BudgetSetup(BudgetSetupMode.Local))
-            }
-            if (navigation.backStack.last() == AppRoute.Auth) {
-                compose.onNodeWithText("Продолжить без авторизации").performClick()
-            }
+        if (expectedRoute == null) return
+        val tag = when (expectedRoute) {
+            AppRoute.Auth -> "auth_screen"
+            AppRoute.Main -> "main_screen"
+            is AppRoute.BudgetSetup -> "budget_setup_screen"
+            else -> error("Unexpected startup route: $expectedRoute")
         }
-        compose.waitUntil(5000) {
-            compose.onAllNodesWithTag(if (expectMain) "main_screen" else "budget_setup_screen")
-                .fetchSemanticsNodes().isNotEmpty()
-        }
+        compose.waitUntil(5000) { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
+        compose.runOnIdle { assertEquals(listOf(expectedRoute), navigation.backStack) }
+    }
+
+    private fun continueAsGuest() {
+        compose.onNodeWithText("Продолжить без авторизации").performClick()
+        compose.onNodeWithTag("budget_setup_screen").assertIsDisplayed()
     }
 
     @After fun cleanup() {
@@ -531,13 +534,14 @@ class AppNavigationUiTest {
         assertEquals(0, pickerCalls)
     }
 
-    @Test fun GoogleSignInReturnsToTheSelectedCloudTab() {
+    @Test fun googleSignInFromProfileReturnsToDashboard() {
         show(createdBudget = true)
-        compose.onNodeWithTag("tab_Profile").performClick()
-        compose.onNodeWithText("Авторизоваться").performClick()
+        compose.onNodeWithContentDescription("Profile").performClick()
+        compose.onNodeWithText("Авторизоваться").performScrollTo().performClick()
         compose.onNodeWithText("Продолжить с Google").performClick()
-        compose.onNodeWithContentDescription("Выйти из аккаунта").assertIsDisplayed()
-        compose.onNodeWithTag("tab_Profile").assertIsSelected()
+        compose.onNodeWithTag("main_screen").assertIsDisplayed()
+        compose.onNodeWithTag("tab_Dashboard").assertIsSelected()
+        assertTrue(auth.session.value is AuthSession.Authenticated)
         assertEquals(1, pickerCalls)
         assertEquals(listOf(AppRoute.Main), navigation.backStack)
     }
@@ -557,6 +561,7 @@ class AppNavigationUiTest {
 
     @Test fun explicitCloudCreationOpensAuthAndEmailOpensLogin() {
         show()
+        continueAsGuest()
         openSetupAuth()
         compose.onNodeWithTag("auth_screen").assertIsDisplayed()
         compose.onNodeWithText("Профиль").assertDoesNotExist()
@@ -570,19 +575,19 @@ class AppNavigationUiTest {
                 AuthUser("pending", null, "pending@example.test", setOf("password"), false)
             )
         show(createdBudget = true)
-        compose.onNodeWithTag("tab_Profile").performClick()
+        compose.onNodeWithContentDescription("Profile").performClick()
         compose.onNodeWithText("Подтвердите email").performScrollTo().performClick()
         compose.onNodeWithText("Я подтвердил email").assertExists()
         compose.onNodeWithText("Продолжить локально").performScrollTo().performClick()
-        compose.onNodeWithTag("main_screen").assertIsDisplayed()
+        compose.onNodeWithTag("profile_screen").assertIsDisplayed()
         assertTrue(auth.session.value is AuthSession.EmailVerificationRequired)
-        assertEquals(listOf(AppRoute.Main), navigation.backStack)
+        assertEquals(listOf(AppRoute.Main, AppRoute.Profile), navigation.backStack)
     }
 
     @Test fun missingFirebaseConfigurationStillAllowsGuestSetup() {
         env.auth.session.value = AuthSession.Unavailable
         access.revoke()
-        show()
+        show(expectedRoute = AppRoute.BudgetSetup(BudgetSetupMode.Local))
         compose.onNodeWithTag("auth_screen").assertDoesNotExist()
         compose.onNodeWithText("Настройте свой бюджет").assertIsDisplayed()
         compose.onNodeWithText("Продолжить без авторизации").assertDoesNotExist()
@@ -597,6 +602,7 @@ class AppNavigationUiTest {
             result.await()
         }
         show()
+        continueAsGuest()
         openSetupAuth()
         compose.onNodeWithText("Продолжить с Google").performClick()
         compose.waitUntil { pickerCalls == 1 }
@@ -612,7 +618,7 @@ class AppNavigationUiTest {
 
     @Test fun activityRecreationRetainsAuthModelAndDoesNotReloadRestoredProfile() {
         env.auth.login("owner")
-        show()
+        show(expectedRoute = AppRoute.BudgetSetup(BudgetSetupMode.Local))
         compose.waitUntil { profileCalls == 1 }
         val originalModel = authModel
         compose.activityRule.scenario.recreate()
@@ -633,8 +639,7 @@ class AppNavigationUiTest {
                 cancellations++
             }
         }
-        show(waitForSetup = false)
-        compose.waitUntil(5000) { compose.onAllNodesWithTag("auth_screen").fetchSemanticsNodes().isNotEmpty() }
+        show()
         compose.onNodeWithText("Продолжить с Google").performClick()
         compose.waitUntil { pickerCalls == 1 }
         compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
@@ -656,14 +661,14 @@ class AppNavigationUiTest {
             }
         }
         show(createdBudget = true)
-        compose.onNodeWithTag("tab_Profile").performClick()
-        compose.onNodeWithText("Авторизоваться").performClick()
+        compose.onNodeWithContentDescription("Profile").performClick()
+        compose.onNodeWithText("Авторизоваться").performScrollTo().performClick()
         compose.onNodeWithText("Продолжить с Google").performClick()
         compose.waitUntil { pickerCalls == 1 }
         compose.runOnIdle { navigation.back() }
-        compose.onNodeWithTag("main_screen").assertIsDisplayed()
+        compose.onNodeWithTag("profile_screen").assertIsDisplayed()
         compose.waitUntil { cancelled && !authModel.state.value.busy }
-        compose.onNodeWithText("Авторизоваться").performClick()
+        compose.onNodeWithText("Авторизоваться").performScrollTo().performClick()
         compose.onNodeWithText("Продолжить с Google").assertIsEnabled()
         assertEquals(1, authModelsCreated)
     }
@@ -680,8 +685,8 @@ class AppNavigationUiTest {
             }
         }
         show(createdBudget = true)
-        compose.onNodeWithTag("tab_Profile").performClick()
-        compose.onNodeWithText("Авторизоваться").performClick()
+        compose.onNodeWithContentDescription("Profile").performClick()
+        compose.onNodeWithText("Авторизоваться").performScrollTo().performClick()
         compose.onNodeWithText("Продолжить с Google").performClick()
         // Synchronize with composition before reading SnapshotStateList from the test thread.
         compose.waitUntil(timeoutMillis = 10_000) {
@@ -692,13 +697,12 @@ class AppNavigationUiTest {
         assertFalse(cancelled)
         compose.runOnIdle { completed.complete(Unit) }
         compose.waitUntil(timeoutMillis = 10_000) { !authModel.state.value.busy && profileCalls == 1 }
-        compose.onNodeWithContentDescription("Выйти из аккаунта").assertIsDisplayed()
+        compose.onNodeWithTag("main_screen").assertIsDisplayed()
         assertEquals(1, authModelsCreated)
     }
 
     @Test fun errorWhileAuthStoppedIsShownOnceAfterRestart() {
-        show(waitForSetup = false)
-        compose.waitUntil(5000) { compose.onAllNodesWithTag("auth_screen").fetchSemanticsNodes().isNotEmpty() }
+        show()
         compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         compose.runOnUiThread {
             authModel.onAction(AuthAction.GoogleClicked)
@@ -721,32 +725,31 @@ class AppNavigationUiTest {
             "synthetic-credential"
         }
         show(createdBudget = true)
-        compose.onNodeWithTag("tab_Profile").performClick()
-        compose.onNodeWithText("Авторизоваться").performClick()
+        compose.onNodeWithContentDescription("Profile").performClick()
+        compose.onNodeWithText("Авторизоваться").performScrollTo().performClick()
         compose.onNodeWithText("Продолжить с Google").performClick()
         compose.onNodeWithText("Не удалось выполнить вход. Проверьте интернет и повторите попытку.").assertIsDisplayed()
         compose.onNodeWithTag("auth_screen").assertIsDisplayed()
         compose.onNodeWithText("Продолжить с Google").performClick()
-        compose.onNodeWithContentDescription("Выйти из аккаунта").assertIsDisplayed()
+        compose.onNodeWithTag("main_screen").assertIsDisplayed()
         assertEquals(2, pickerCalls)
         assertEquals(listOf(AppRoute.Main), navigation.backStack)
     }
 
-    @Test fun guestAuthStackAndSelectedTabSurviveSavedStateRestoration() {
+    @Test fun guestAuthStackSurvivesSavedStateRestoration() {
         val restoration = StateRestorationTester(compose)
         show(createdBudget = true, restoration = restoration)
-        compose.onNodeWithTag("tab_Profile").performClick()
-        compose.onNodeWithText("Авторизоваться").performClick()
+        compose.onNodeWithContentDescription("Profile").performClick()
+        compose.onNodeWithText("Авторизоваться").performScrollTo().performClick()
         restoration.emulateSavedInstanceStateRestore()
         compose.onNodeWithTag("auth_screen").assertIsDisplayed()
         compose.runOnIdle { navigation.back() }
-        compose.onNodeWithTag("tab_Profile").assertIsSelected()
+        compose.onNodeWithTag("profile_screen").assertIsDisplayed()
         assertEquals(0, pickerCalls)
     }
 
     @Test fun coldLaunchOffersAuthAndGuestCanCreateBudget() {
-        show(waitForSetup = false)
-        compose.waitUntil(5000) { compose.onAllNodesWithTag("auth_screen").fetchSemanticsNodes().isNotEmpty() }
+        show()
         assertEquals(listOf(AppRoute.Auth), navigation.backStack)
         compose.onNodeWithText("Продолжить без авторизации").performClick()
         compose.onNodeWithText("Настройте свой бюджет").assertIsDisplayed()
@@ -832,6 +835,7 @@ class AppNavigationUiTest {
     @Test fun localSetupRotationRetainsInput() {
         val restoration = StateRestorationTester(compose)
         show(restoration = restoration)
+        continueAsGuest()
         compose.onNodeWithTag("budget_setup_balance").performScrollTo().performTextReplacement("456,78")
         restoration.emulateSavedInstanceStateRestore()
         compose.onNodeWithText("456,78").assertIsDisplayed()
@@ -843,13 +847,14 @@ class AppNavigationUiTest {
     @Test fun GoogleLoginWithoutReadyBudgetOpensCloudSetupAndCreatesBudget() {
         env.server.budgetExists = false
         show()
+        continueAsGuest()
         openSetupAuth()
         compose.onNodeWithText("Продолжить с Google").performClick()
         compose.waitUntil(5000) { compose.onAllNodesWithText("Название бюджета").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("main_screen").assertDoesNotExist()
         compose.onNodeWithTag("auth_screen").assertDoesNotExist()
-        assertEquals(AppRoute.BudgetSetup(BudgetSetupMode.Cloud), navigation.backStack.last())
-        compose.onNodeWithText("Название бюджета").performTextReplacement("Семейный")
+        compose.onNodeWithTag("setup_cloud").assertIsSelected()
+        compose.onNodeWithTag("budget_setup_name").performTextReplacement("Семейный")
         closeSoftKeyboard()
         compose.onNodeWithText("Создать бюджет").performScrollTo().performClick()
         compose.waitUntil(5000) { compose.onAllNodesWithTag("main_screen").fetchSemanticsNodes().isNotEmpty() }
@@ -860,7 +865,7 @@ class AppNavigationUiTest {
 
     @Test fun restoredGoogleAccountSelectsExistingCloudBudgetBeforeMain() {
         env.auth.login("owner")
-        show()
+        show(expectedRoute = AppRoute.BudgetSetup(BudgetSetupMode.Local))
         compose.onNodeWithText("Выберите бюджет").performScrollTo().performClick()
         compose.waitUntil(5000) {
             compose.onAllNodesWithText("Тестовый бюджет · Владелец").fetchSemanticsNodes().isNotEmpty()
@@ -874,7 +879,7 @@ class AppNavigationUiTest {
 
     @Test fun offlineSetupIsImmediateAndGrantPreservesDraft() {
         access.revoke()
-        show()
+        show(expectedRoute = AppRoute.BudgetSetup(BudgetSetupMode.Local))
         compose.onNodeWithTag("auth_screen").assertDoesNotExist()
         compose.onNodeWithTag("setup_cloud").assertDoesNotExist()
         compose.onNodeWithTag("budget_setup_name").performScrollTo().performTextReplacement("Поездка")
@@ -888,7 +893,7 @@ class AppNavigationUiTest {
     @Test fun startupWaitsForCachedAccessBeforeShowingAuth() {
         access.initialized.value = false
         access.mode.value = AppMode.OfflineFree
-        show(waitForSetup = false)
+        show(expectedRoute = null)
         compose.onNodeWithTag("launch_screen").assertExists()
         compose.onNodeWithTag("budget_setup_screen").assertDoesNotExist()
 
@@ -936,7 +941,7 @@ class AppNavigationUiTest {
                 store.pending().single()
             }
         }
-        show(createdBudget = false, expectMain = true)
+        show(expectedRoute = AppRoute.Main)
         compose.runOnIdle { access.revoke() }
         compose.onNodeWithTag("tab_AddOperation").assertDoesNotExist()
         compose.onNodeWithContentDescription("Profile").performClick()
@@ -967,19 +972,19 @@ class AppNavigationUiTest {
         compose.onNodeWithTag("setup_create").performScrollTo().performClick()
     }
 
-    @Test fun guestButtonFromCloudReturnsToExistingBudget() {
+    @Test fun guestButtonFromProfileReturnsToExistingBudget() {
         show(createdBudget = true)
-        compose.onNodeWithTag("tab_Profile").performClick()
-        compose.onNodeWithText("Авторизоваться").performClick()
+        compose.onNodeWithContentDescription("Profile").performClick()
+        compose.onNodeWithText("Авторизоваться").performScrollTo().performClick()
         compose.onNodeWithText("Продолжить без авторизации").performClick()
-        compose.onNodeWithTag("tab_Profile").assertIsSelected()
+        compose.onNodeWithTag("main_screen").assertIsDisplayed()
         compose.onNodeWithTag("budget_setup_screen").assertDoesNotExist()
         assertEquals(listOf(AppRoute.Main), navigation.backStack)
     }
 
     @Test fun allTabsNavigateAndSystemBackReturnsThroughDashboard() {
         show(createdBudget = true)
-        for (tab in listOf("History", "Planned", "Profile")) {
+        for (tab in listOf("History", "Planned")) {
             compose.onNodeWithTag("tab_$tab").performClick().assertIsSelected()
             compose.onNodeWithTag("tab_$tab").performClick().assertIsSelected()
             compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
@@ -988,29 +993,28 @@ class AppNavigationUiTest {
         compose.onNodeWithTag("auth_screen").assertDoesNotExist()
     }
 
-    @Test fun profileDetailsOpenOutsideMainAndBackRetainsProfileTab() {
+    @Test fun profileDetailsOpenOutsideMainAndBackReturnsToProfile() {
         show(createdBudget = true)
-        compose.onNodeWithTag("tab_Profile").performClick()
+        compose.onNodeWithContentDescription("Profile").performClick()
         compose.onNodeWithText("Семейный доступ").performScrollTo().performClick()
         compose.onNodeWithTag("family_access_screen").assertIsDisplayed()
         compose.onNodeWithTag("main_screen").assertDoesNotExist()
-        assertEquals(listOf(AppRoute.Main, AppRoute.FamilyAccess), navigation.backStack)
+        assertEquals(listOf(AppRoute.Main, AppRoute.Profile, AppRoute.FamilyAccess), navigation.backStack)
         compose.onNodeWithContentDescription("Назад").performClick()
-        compose.onNodeWithTag("tab_Profile").assertIsSelected()
+        compose.onNodeWithTag("profile_screen").assertIsDisplayed()
         compose.onNodeWithText("Облачная синхронизация").performScrollTo().performClick()
         compose.onNodeWithTag("cloud_sync_screen").assertIsDisplayed()
         compose.onNodeWithTag("main_screen").assertDoesNotExist()
-        assertEquals(listOf(AppRoute.Main, AppRoute.CloudSync), navigation.backStack)
+        assertEquals(listOf(AppRoute.Main, AppRoute.Profile, AppRoute.CloudSync), navigation.backStack)
         compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
-        compose.onNodeWithTag("tab_Profile").assertIsSelected()
         compose.onNodeWithTag("profile_screen").assertIsDisplayed()
     }
 
     @Test fun familyGuestAuthenticationBackReturnsToFamilyScreen() {
         show(createdBudget = true)
-        compose.onNodeWithTag("tab_Profile").performClick()
+        compose.onNodeWithContentDescription("Profile").performClick()
         compose.onNodeWithText("Семейный доступ").performScrollTo().performClick()
-        compose.onNodeWithText("Авторизоваться").performClick()
+        compose.onNodeWithText("Авторизоваться").performScrollTo().performClick()
         compose.onNodeWithTag("auth_screen").assertIsDisplayed()
         compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.onNodeWithTag("family_access_screen").assertIsDisplayed()
@@ -1019,7 +1023,7 @@ class AppNavigationUiTest {
 
     @Test fun createOperationOpensFromEveryTabAndBackReturnsToThatTab() {
         show(createdBudget = true)
-        listOf("Dashboard", "History", "Planned", "Profile").forEach { tab ->
+        listOf("Dashboard", "History", "Planned").forEach { tab ->
             compose.onNodeWithTag("tab_$tab").performClick()
             compose.onNodeWithTag("tab_AddOperation").assertIsDisplayed().performClick()
             assertEquals(listOf(AppRoute.Main, AppRoute.OperationCreate), navigation.backStack)
@@ -1037,14 +1041,29 @@ class AppNavigationUiTest {
 
     @Test fun savingOperationFromDashboardReturnsToDashboardAndUpdatesHistory() {
         show(createdBudget = true)
+        val store = requireNotNull(env.manager.active.value).scope.get<OperationHistoryStore>()
+        val category = runBlocking {
+            withTimeout(5000) {
+                store.context.first { context -> context.categories.any { it.name == "Продукты" } }
+                    .categories.single { it.name == "Продукты" }
+            }
+        }
         compose.onNodeWithTag("tab_AddOperation").performClick()
-        compose.onNodeWithTag("operation-create-input").performTextInput("Покупка из общей кнопки 42.50")
-        compose.onNodeWithText("Продукты").performClick()
+        compose.onNodeWithTag("operation-create-input").performTextReplacement("42.50")
+        closeSoftKeyboard()
+        compose.onNodeWithTag("operation-create-category-list").performScrollToKey("all-${category.id}")
+        compose.onNodeWithTag("operation-create-category-${category.id}").performClick()
         compose.waitUntil(5000) { compose.onAllNodesWithTag("tab_Dashboard").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("tab_Dashboard").assertIsSelected()
         compose.onNodeWithTag("tab_AddOperation").assertIsDisplayed()
+        val operation = runBlocking {
+            val filter = OperationHistoryFilter.currentMonth(LocalDate.now(java.time.ZoneId.of("Asia/Almaty")))
+            withTimeout(5000) { store.observeHistory(filter, 20).first { it.items.isNotEmpty() }.items.single() }
+        }
+        assertEquals(category.id, operation.categoryId)
+        assertEquals("42.50".toBigDecimal(), operation.amount)
         compose.onNodeWithTag("tab_History").performClick()
-        compose.onNodeWithText("Покупка из общей кнопки").assertIsDisplayed()
+        compose.onNodeWithTag("operation-${operation.id}").assertIsDisplayed()
     }
 
     @Test fun createsAnOfflineCategoryAndUsesItWithoutLosingTheOperationDraft() {
@@ -1061,7 +1080,7 @@ class AppNavigationUiTest {
             val tab = compose.onNodeWithTag("operation-create-type-${type.apiValue}")
             val filter = OperationHistoryFilter.currentMonth(today).copy(type = type)
 
-            compose.onNodeWithText("Записать").performClick()
+            compose.onNodeWithTag("tab_AddOperation").performClick()
             tab.performClick().assertIsSelected()
             amountInput.performTextReplacement("42.50")
             closeSoftKeyboard()
@@ -1121,41 +1140,46 @@ class AppNavigationUiTest {
     @Test fun cancellingOperationCreationKeepsHistoryFilter() {
         show(createdBudget = true)
         compose.onNodeWithTag("tab_History").performClick()
-        compose.onNodeWithTag("history-type-INCOME").performClick().assertIsSelected()
+        compose.onNodeWithTag("history-type-INCOME").performClick()
+        assertHistoryTypeSelected(OperationType.Income)
         compose.onNodeWithTag("tab_AddOperation").performClick()
         compose.onNodeWithTag("operation-create-input").performTextInput("42")
         closeSoftKeyboard()
         compose.onNodeWithContentDescription("Назад").performClick()
         compose.onNodeWithTag("tab_History").assertIsSelected()
-        compose.onNodeWithTag("history-type-INCOME").assertIsSelected()
+        assertHistoryTypeSelected(OperationType.Income)
     }
 
     @Test fun historyFilterSurvivesSwitchingTabsAndAuthentication() {
         show(createdBudget = true)
         compose.onNodeWithTag("tab_History").performClick()
-        compose.onNodeWithTag("history-type-INCOME").performClick().assertIsSelected()
+        compose.onNodeWithTag("history-type-INCOME").performClick()
+        assertHistoryTypeSelected(OperationType.Income)
         compose.onNodeWithTag("tab_Planned").performClick()
         compose.onNodeWithTag("tab_History").performClick()
-        compose.onNodeWithTag("history-type-INCOME").assertIsSelected()
-        compose.onNodeWithTag("tab_Profile").performClick()
-        compose.onNodeWithText("Авторизоваться").performClick()
+        assertHistoryTypeSelected(OperationType.Income)
+        compose.onNodeWithTag("tab_Dashboard").performClick()
+        compose.onNodeWithContentDescription("Profile").performClick()
+        compose.onNodeWithText("Авторизоваться").performScrollTo().performClick()
         compose.onNodeWithText("Продолжить без авторизации").performClick()
         compose.onNodeWithTag("tab_History").performClick()
-        compose.onNodeWithTag("history-type-INCOME").assertIsSelected()
+        assertHistoryTypeSelected(OperationType.Income)
     }
 
     @Test fun forecastDetailsOpenFromDashboardAndRetainTabAcrossRestoration() {
-        val restoration = StateRestorationTester(compose)
-        show(createdBudget = true, restoration = restoration)
+        show(createdBudget = true)
         compose.waitUntil(5000) { compose.onAllNodesWithTag("dashboard-grid").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("dashboard-grid").performScrollToNode(hasTestTag("dashboard-widget-balance-forecast"))
         val details = compose.onNodeWithText("Подробный прогноз").performScrollTo()
         scrollAboveMainNavigation("dashboard-grid", details)
         details.performClick()
         compose.waitUntil(5000) { navigation.backStack.lastOrNull() is AppRoute.ForecastDetails }
-        compose.onNodeWithText("Параметры").performClick().assertIsSelected()
-        restoration.emulateSavedInstanceStateRestore()
-        compose.onNodeWithText("Параметры").assertIsSelected()
+        compose.onNodeWithText("Параметры").performClick()
+        val selectedParameters = hasText("Параметры") and isSelected()
+        compose.waitUntil(5000) { compose.onAllNodes(selectedParameters).fetchSemanticsNodes().isNotEmpty() }
+        compose.activityRule.scenario.recreate()
+        compose.setContent(hostContent)
+        compose.waitUntil(5000) { compose.onAllNodes(selectedParameters).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("Назад").performClick()
         compose.waitUntil(5000) { navigation.backStack.toList() == listOf(AppRoute.Main) }
         compose.onNodeWithTag("tab_Dashboard").assertIsSelected()
@@ -1271,7 +1295,7 @@ class AppNavigationUiTest {
         compose.onNodeWithTag("edit_operation_save").performClick()
         compose.waitUntil(5000) { compose.onAllNodesWithTag("operation_details").fetchSemanticsNodes().isEmpty() }
         compose.onNodeWithText("Изменения сохранены").assertIsDisplayed()
-        compose.onNodeWithTag("history-type-EXPENSE").assertIsSelected()
+        assertHistoryTypeSelected(OperationType.Expense)
     }
 
     @Test fun plannedEditorsSaveAboveTheListAndKeepTheSelectedFilter() {
@@ -1424,6 +1448,12 @@ class AppNavigationUiTest {
         assertTrue(item.getUnclippedBoundsInRoot().bottom <= barTop)
     }
 
+    private fun assertHistoryTypeSelected(type: OperationType) {
+        val total = hasTestTag("history-total-${type.apiValue}") and hasAnyAncestor(hasTestTag("history-selected-total"))
+        compose.waitUntil(5000) { compose.onAllNodes(total).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(total).assertIsDisplayed()
+    }
+
     private fun openSheet(
         operation: Operation
     ) {
@@ -1447,7 +1477,7 @@ class AppNavigationUiTest {
             env.manager.select(originalId)
             profile
         }
-        compose.onNodeWithTag("tab_Profile").performClick()
+        compose.onNodeWithContentDescription("Profile").performClick()
         val card = compose.onNodeWithText("Резервный бюджет")
         compose.waitUntil(5000) {
             compose.onAllNodesWithText("Резервный бюджет").fetchSemanticsNodes().isNotEmpty()
@@ -1459,7 +1489,7 @@ class AppNavigationUiTest {
             compose.onAllNodes(hasText("Резервный бюджет") and isSelected()).fetchSemanticsNodes().isNotEmpty()
         }
         card.assertIsSelected()
-        compose.onNodeWithTag("tab_Profile").assertIsSelected()
+        compose.onNodeWithTag("profile_screen").assertIsDisplayed()
         sync.assertIsDisplayed()
         assertEquals(position, sync.fetchSemanticsNode().boundsInRoot)
     }
@@ -1467,7 +1497,8 @@ class AppNavigationUiTest {
     @Test fun switchingBudgetClearsMainModelsWithoutLeakingThePreviousFilter() {
         show(createdBudget = true)
         compose.onNodeWithTag("tab_History").performClick()
-        compose.onNodeWithTag("history-type-INCOME").performClick().assertIsSelected()
+        compose.onNodeWithTag("history-type-INCOME").performClick()
+        assertHistoryTypeSelected(OperationType.Income)
         runBlocking {
             env.manager.select(env.registry.createLocal().id)
             val session = env.manager.active.value!!.scope.get<CloudBudgetSession>()
@@ -1478,6 +1509,7 @@ class AppNavigationUiTest {
                 !navigation.resolvingBudget.value
         }
         compose.onNodeWithTag("tab_History").performClick()
+        compose.onNodeWithTag("history-selected-total").assertDoesNotExist()
         compose.onNodeWithTag("history-type-INCOME").assertIsNotSelected()
         compose.onNodeWithTag("history-type-EXPENSE").assertIsNotSelected()
     }

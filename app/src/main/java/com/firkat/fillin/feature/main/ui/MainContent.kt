@@ -55,7 +55,8 @@ internal fun MainContent(
             MainBottomNavigation(
                 selectedDestination = selectedDestination,
                 onSelectDestination = onSelectDestination,
-                addOperationModifier = addOperationModifier
+                addOperationModifier = addOperationModifier,
+                showAddOperation = !readOnly
             )
         }
     ) { innerPadding ->

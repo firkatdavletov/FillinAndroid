@@ -57,7 +57,8 @@ internal fun MainBottomNavigation(
     selectedDestination: AppDestination,
     onSelectDestination: (AppDestination) -> Unit,
     modifier: Modifier = Modifier,
-    addOperationModifier: Modifier = Modifier
+    addOperationModifier: Modifier = Modifier,
+    showAddOperation: Boolean = true
 ) {
     val colors = MaterialTheme.colorScheme
     val destinations =
@@ -66,7 +67,7 @@ internal fun MainBottomNavigation(
             AppDestination.History,
             AppDestination.Planned,
             AppDestination.AddOperation
-        )
+        ).filter { showAddOperation || it != AppDestination.AddOperation }
     Box(
         modifier =
         modifier
@@ -108,6 +109,7 @@ internal fun MainBottomNavigation(
                         Button(
                             modifier =
                             addOperationModifier
+                                .testTag("tab_AddOperation")
                                 .height(64.dp)
                                 .padding(top = 14.dp, end = 16.dp),
                             contentPadding =
@@ -267,5 +269,5 @@ private fun MainBottomNavigationPreview(
 @Preview(uiMode = UI_MODE_NIGHT_YES)
 @Composable
 private fun MainBottomNavigationReadOnlyPreview() {
-    FillinTheme { MainBottomNavigation(AppDestination.Dashboard, {}) }
+    FillinTheme { MainBottomNavigation(AppDestination.Dashboard, {}, showAddOperation = false) }
 }

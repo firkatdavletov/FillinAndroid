@@ -311,10 +311,12 @@ fun FillinNavHost(
             entry<AppRoute.Main> {
                 val window = LocalWindowInfo.current
                 val atMain = navigation.backStack.lastOrNull() == AppRoute.Main
-                LaunchedEffect(restoreCreateOperationFocus, atMain) {
+                LaunchedEffect(restoreCreateOperationFocus, atMain, readOnly) {
                     if (restoreCreateOperationFocus && atMain) {
-                        snapshotFlow { window.isWindowFocused }.first { it }
-                        createOperationFocus.requestFocus()
+                        if (!readOnly) {
+                            snapshotFlow { window.isWindowFocused }.first { it }
+                            createOperationFocus.requestFocus()
+                        }
                         restoreCreateOperationFocus = false
                     }
                 }

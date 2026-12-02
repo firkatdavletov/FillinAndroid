@@ -63,20 +63,18 @@ class LaunchViewModel(
     private suspend fun observeBudget() {
         access.initialized.first { it }
         var previousSession: AuthSession? = null
-        var hasResolved = false
-        var returningToLocal = false
+        var hasCheckedBudget = false
+        var canOfferInitialAuth = true
         combine(auth.session, retries, ::Pair).collectLatest { (session, _) ->
             val previousState = state.value
             val signedOut = previousSession is AuthSession.Authenticated && session !is AuthSession.Authenticated
             previousSession = session
-            if (signedOut) returningToLocal = true
-            // A returning user goes back to local setup if their device has no ready budget.
-            val offerAuth = !hasResolved && !returningToLocal
+            if (signedOut) canOfferInitialAuth = false
             val attempt = LaunchAttempt(session)
             launchState.value = LaunchState.Loading(attempt)
             try {
                 if (session !is AuthSession.Authenticated &&
-                    (!hasResolved || signedOut || previousState is LaunchState.Failed)
+                    (!hasCheckedBudget || signedOut || previousState is LaunchState.Failed)
                 ) {
                     localBudget.restoreCreatedBudget()
                 }
@@ -87,12 +85,13 @@ class LaunchViewModel(
                         if (auth.session.value != session) return@collect
                         val destination = when {
                             ready -> LaunchDestination.Main
-                            !offerAuth || mode == AppMode.OfflineFree -> LaunchDestination.BudgetSetup
+                            !canOfferInitialAuth || mode == AppMode.OfflineFree -> LaunchDestination.BudgetSetup
                             session == AuthSession.Loading -> return@collect
                             session is AuthSession.Authenticated -> LaunchDestination.BudgetSetup
                             else -> LaunchDestination.Auth
                         }
-                        hasResolved = true
+                        hasCheckedBudget = true
+                        if (destination != LaunchDestination.Auth) canOfferInitialAuth = false
                         launchState.value = LaunchState.Ready(attempt, destination)
                     }
             } catch (cancelled: CancellationException) {

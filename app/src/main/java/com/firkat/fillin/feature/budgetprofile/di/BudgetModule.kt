@@ -1,6 +1,5 @@
 package com.firkat.fillin.feature.budgetprofile.di
 
-import androidx.lifecycle.SavedStateHandle
 import com.firkat.fillin.feature.appaccess.domain.AppAccess
 import com.firkat.fillin.feature.budgetconnection.data.FirebaseBudgetRequests
 import com.firkat.fillin.feature.budgetconnection.data.FirebaseCloudBudgetApi
@@ -113,7 +112,7 @@ val budgetModule =
             viewModel {
                 ForecastDetailsViewModel(
                     get(),
-                    SavedStateHandle()
+                    get()
                 )
             }
             scoped<OperationHistoryRepository>(named("remoteOperations")) {
