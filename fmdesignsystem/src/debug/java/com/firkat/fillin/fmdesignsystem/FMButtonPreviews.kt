@@ -29,6 +29,13 @@ private fun FMPrimaryButtonDisabledPreview() {
     FMButtonPreview(FMButtonVariant.Primary, enabled = false)
 }
 
+@Preview(name = "Loading", group = "Primary button", widthDp = 320)
+@Preview(name = "Loading at night", group = "Primary button", widthDp = 320, uiMode = UI_MODE_NIGHT_YES)
+@Composable
+private fun FMPrimaryButtonLoadingPreview() {
+    FMButtonPreview(FMButtonVariant.Primary, isLoading = true)
+}
+
 @Preview(name = "Hovered", group = "Primary button", widthDp = 320, uiMode = UI_MODE_NIGHT_YES)
 @Composable
 private fun FMPrimaryButtonHoveredPreview() {
@@ -57,6 +64,13 @@ private fun FMOutlinedButtonDefaultPreview() {
 @Composable
 private fun FMOutlinedButtonDisabledPreview() {
     FMButtonPreview(FMButtonVariant.Outlined, enabled = false)
+}
+
+@Preview(name = "Loading", group = "Outlined button", widthDp = 320)
+@Preview(name = "Loading at night", group = "Outlined button", widthDp = 320, uiMode = UI_MODE_NIGHT_YES)
+@Composable
+private fun FMOutlinedButtonLoadingPreview() {
+    FMButtonPreview(FMButtonVariant.Outlined, isLoading = true)
 }
 
 @Preview(name = "Hovered", group = "Outlined button", widthDp = 320, uiMode = UI_MODE_NIGHT_YES)
@@ -89,6 +103,13 @@ private fun FMTextButtonDisabledPreview() {
     FMButtonPreview(FMButtonVariant.Text, enabled = false)
 }
 
+@Preview(name = "Loading", group = "Text button", widthDp = 320)
+@Preview(name = "Loading at night", group = "Text button", widthDp = 320, uiMode = UI_MODE_NIGHT_YES)
+@Composable
+private fun FMTextButtonLoadingPreview() {
+    FMButtonPreview(FMButtonVariant.Text, isLoading = true)
+}
+
 @Preview(name = "Hovered", group = "Text button", widthDp = 320, uiMode = UI_MODE_NIGHT_YES)
 @Composable
 private fun FMTextButtonHoveredPreview() {
@@ -118,6 +139,7 @@ private fun FMButtonLargeTextPreview() {
 private fun FMButtonPreview(
     variant: FMButtonVariant,
     enabled: Boolean = true,
+    isLoading: Boolean = false,
     interaction: Interaction? = null,
     text: String = stringResource(
         when (variant) {
@@ -141,7 +163,8 @@ private fun FMButtonPreview(
                 onClick = {},
                 modifier = Modifier.padding(FMTheme.dimensions.spaceLarge).fillMaxWidth(),
                 enabled = enabled,
-                interactionSource = interactionSource
+                interactionSource = interactionSource,
+                isLoading = isLoading
             )
         }
     }

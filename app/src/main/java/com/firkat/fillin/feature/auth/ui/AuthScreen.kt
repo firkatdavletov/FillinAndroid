@@ -37,12 +37,12 @@ import com.firkat.fillin.feature.auth.ui.components.AuthContent
 import com.firkat.fillin.feature.auth.ui.components.EmailAuthContent
 import com.firkat.fillin.feature.auth.ui.components.messageRes
 import com.firkat.fillin.feature.auth.ui.interactor.AuthAction
+import com.firkat.fillin.feature.auth.ui.interactor.AuthButton
 import com.firkat.fillin.feature.auth.ui.interactor.AuthEffect
 import com.firkat.fillin.feature.auth.ui.interactor.AuthOperation
 import com.firkat.fillin.feature.auth.ui.interactor.EmailPage
 import com.firkat.fillin.feature.auth.ui.interactor.EmailTask
 import com.firkat.fillin.feature.auth.ui.viewmodel.AuthViewModel
-import com.firkat.fillin.ui.component.showSaldomiSnackbar
 import com.firkat.fillin.ui.navigation.AppNavigationViewModel
 import com.firkat.fillin.ui.navigation.AppRoute
 import com.firkat.fillin.ui.navigation.slideNavigation
@@ -86,7 +86,7 @@ fun AuthScreen(
                 launch {
                     viewModel.state.map { it.errorId to it.error }.distinctUntilChanged().collectLatest { (id, error) ->
                         if (error != null && viewModel.state.value.page == EmailPage.Welcome) {
-                            snackbar.showSaldomiSnackbar(resources.getString(error.messageRes))
+                            snackbar.showSnackbar(resources.getString(error.messageRes))
                             viewModel.onAction(AuthAction.ErrorShown(id))
                         }
                     }
@@ -103,7 +103,9 @@ fun AuthScreen(
                                 launch { receiveGoogleCredential(viewModel, googleSignIn, context, effect.requestId) }
                             }
                         }
+
                         AuthEffect.ContinueAsGuest -> continueAsGuest()
+
                         AuthEffect.ContinueWithAccount -> continueWithAccount()
                     }
                 }
@@ -231,14 +233,20 @@ fun AuthScreen(
             )
         } else {
             AuthContent(
-                modifier = Modifier.testTag("auth_screen"),
-                snackBarHostState = snackbar,
-                isLoading = state.busy || state.session == AuthSession.Loading || resolvingBudget,
-                loadingButton = state.selectedButton,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("auth_screen"),
+                snackbarHostState = snackbar,
+                loadingButton = state.selectedButton.takeIf { !state.buttonsEnabled || resolvingBudget },
                 googleEnabled = state.session != AuthSession.Unavailable,
-                onGoogleClick = { viewModel.onAction(AuthAction.GoogleClicked) },
-                onEmailClick = { viewModel.onAction(AuthAction.EmailClicked) },
-                onGuestClick = { viewModel.onAction(AuthAction.GuestClicked) }
+                onMethodClick = { method ->
+                    val action = when (method) {
+                        AuthButton.Google -> AuthAction.GoogleClicked
+                        AuthButton.Email -> AuthAction.EmailClicked
+                        AuthButton.Guest -> AuthAction.GuestClicked
+                    }
+                    viewModel.onAction(action)
+                }
             )
         }
     }

@@ -29,6 +29,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -49,6 +50,7 @@ import com.firkat.fillin.feature.auth.domain.userOrNull
 import com.firkat.fillin.feature.auth.ui.AuthScreen
 import com.firkat.fillin.feature.auth.ui.components.messageRes
 import com.firkat.fillin.feature.auth.ui.interactor.AuthAction
+import com.firkat.fillin.feature.auth.ui.interactor.EmailPage
 import com.firkat.fillin.feature.auth.ui.viewmodel.AuthViewModel
 import com.firkat.fillin.feature.budgetmanagement.ui.BudgetEditRoute
 import com.firkat.fillin.feature.budgetprofile.data.ActiveBudgetManager
@@ -204,7 +206,11 @@ fun FillinNavHost(
             }
         }
     }
-    val authVisible = navigation.backStack.lastOrNull() in listOf(AppRoute.Auth, AppRoute.AccountMethods)
+    val activeRoute = navigation.backStack.lastOrNull()
+    val authVisible = activeRoute == AppRoute.Auth || activeRoute == AppRoute.AccountMethods
+    if (activeRoute == AppRoute.Launch || (authVisible && state.page == EmailPage.Welcome)) {
+        FirkMoneySystemBars()
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(
         authVisible,
@@ -576,4 +582,22 @@ fun FillinNavHost(
             }
         }
     )
+}
+
+@Composable
+private fun FirkMoneySystemBars() {
+    val window = LocalActivity.current?.window
+    DisposableEffect(window) {
+        if (window == null) return@DisposableEffect onDispose {}
+
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        val lightStatusBars = controller.isAppearanceLightStatusBars
+        val lightNavigationBars = controller.isAppearanceLightNavigationBars
+        controller.isAppearanceLightStatusBars = false
+        controller.isAppearanceLightNavigationBars = false
+        onDispose {
+            controller.isAppearanceLightStatusBars = lightStatusBars
+            controller.isAppearanceLightNavigationBars = lightNavigationBars
+        }
+    }
 }

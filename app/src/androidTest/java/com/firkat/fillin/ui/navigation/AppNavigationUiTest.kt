@@ -606,6 +606,7 @@ class AppNavigationUiTest {
         openSetupAuth()
         compose.onNodeWithText("Продолжить с Google").performClick()
         compose.waitUntil { pickerCalls == 1 }
+        compose.onNodeWithContentDescription("Продолжить с Google").assertIsNotEnabled()
         compose.onNodeWithText("Продолжить с email").assertIsNotEnabled()
         compose.onNodeWithText("Продолжить без авторизации").assertIsNotEnabled()
         compose.runOnIdle { result.completeExceptionally(GetCredentialCancellationException("Synthetic cancellation")) }

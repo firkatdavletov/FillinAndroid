@@ -1,124 +1,51 @@
 package com.firkat.fillin.feature.auth.ui.components
 
-import android.content.res.Configuration.UI_MODE_NIGHT_YES
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import com.firkat.fillin.R
 import com.firkat.fillin.feature.auth.ui.interactor.AuthButton
-import com.firkat.fillin.ui.component.PrimaryButton
-import com.firkat.fillin.ui.theme.FillinTheme
+import com.firkat.fillin.fmdesignsystem.FMOutlinedButton
+import com.firkat.fillin.fmdesignsystem.FMPrimaryButton
+import com.firkat.fillin.fmdesignsystem.FMTextButton
+import com.firkat.fillin.fmdesignsystem.FMTheme
 
 @Composable
 internal fun AuthButtons(
+    googleEnabled: Boolean,
+    onMethodClick: (AuthButton) -> Unit,
     modifier: Modifier = Modifier,
-    isLoading: Boolean = false,
-    loadingButton: AuthButton = AuthButton.Google,
-    onGoogleClick: () -> Unit,
-    onEmailClick: () -> Unit,
-    onGuestClick: () -> Unit,
-    googleEnabled: Boolean = true
+    loadingButton: AuthButton? = null
 ) {
-    val colors = MaterialTheme.colorScheme
+    val idle = loadingButton == null
 
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(FMTheme.dimensions.spaceSmall)
     ) {
-        PrimaryButton(
+        FMPrimaryButton(
             text = stringResource(R.string.auth_continue_google),
-            onClick = onGoogleClick,
+            onClick = { onMethodClick(AuthButton.Google) },
             modifier = Modifier.fillMaxWidth(),
-            isLoading = isLoading && (loadingButton == AuthButton.Google),
-            enabled = !isLoading && googleEnabled,
-            backgroundColor = colors.surface,
-            textColor = colors.onSurface,
-            leadingIcon = painterResource(R.drawable.ic_google),
-            iconTint = Color.Unspecified,
-            border = BorderStroke(
-                1.dp,
-                colors.outlineVariant
-            )
+            enabled = idle && googleEnabled,
+            isLoading = loadingButton == AuthButton.Google
         )
-
-        PrimaryButton(
+        FMOutlinedButton(
             text = stringResource(R.string.auth_continue_email),
-            onClick = onEmailClick,
+            onClick = { onMethodClick(AuthButton.Email) },
             modifier = Modifier.fillMaxWidth(),
-            isLoading = isLoading && (loadingButton == AuthButton.Email),
-            enabled = !isLoading,
-            leadingIcon = painterResource(R.drawable.ic_mail_24)
+            enabled = idle,
+            isLoading = loadingButton == AuthButton.Email
         )
-
-        PrimaryButton(
+        FMTextButton(
             text = stringResource(R.string.auth_continue_guest),
-            onClick = onGuestClick,
+            onClick = { onMethodClick(AuthButton.Guest) },
             modifier = Modifier.fillMaxWidth(),
-            isLoading = isLoading && (loadingButton == AuthButton.Guest),
-            enabled = !isLoading,
-            backgroundColor = colors.surfaceVariant,
-            textColor = colors.onSurfaceVariant,
-            leadingIcon = painterResource(R.drawable.ic_guest_24)
+            enabled = idle,
+            isLoading = loadingButton == AuthButton.Guest
         )
-    }
-}
-
-@Preview
-@Preview(uiMode = UI_MODE_NIGHT_YES)
-@Composable
-private fun AuthButtons_Preview() {
-    FillinTheme {
-        AuthButtons(
-            onGoogleClick = {},
-            onEmailClick = {},
-            onGuestClick = {}
-        )
-    }
-}
-
-@Preview
-@Preview(uiMode = UI_MODE_NIGHT_YES)
-@Composable
-private fun AuthButtonsGoogleLoadingPreview() {
-    FillinTheme {
-        AuthButtons(isLoading = true, onGoogleClick = {}, onEmailClick = {}, onGuestClick = {})
-    }
-}
-
-@Preview
-@Preview(uiMode = UI_MODE_NIGHT_YES)
-@Composable
-private fun AuthButtonsEmailLoadingPreview() {
-    FillinTheme {
-        AuthButtons(isLoading = true, loadingButton = AuthButton.Email, onGoogleClick = {
-        }, onEmailClick = {}, onGuestClick = {})
-    }
-}
-
-@Preview
-@Preview(uiMode = UI_MODE_NIGHT_YES)
-@Composable
-private fun AuthButtonsGuestLoadingPreview() {
-    FillinTheme {
-        AuthButtons(isLoading = true, loadingButton = AuthButton.Guest, onGoogleClick = {
-        }, onEmailClick = {}, onGuestClick = {})
-    }
-}
-
-@Preview
-@Preview(uiMode = UI_MODE_NIGHT_YES)
-@Composable
-private fun AuthButtonsGoogleUnavailablePreview() {
-    FillinTheme {
-        AuthButtons(googleEnabled = false, onGoogleClick = {}, onEmailClick = {}, onGuestClick = {})
     }
 }

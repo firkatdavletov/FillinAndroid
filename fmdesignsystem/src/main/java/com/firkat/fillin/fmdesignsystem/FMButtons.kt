@@ -9,9 +9,11 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -27,6 +29,11 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
@@ -35,9 +42,10 @@ fun FMPrimaryButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    isLoading: Boolean = false
 ) {
-    FMButton(FMButtonVariant.Primary, text, onClick, modifier, enabled)
+    FMButton(FMButtonVariant.Primary, text, onClick, modifier, enabled, isLoading = isLoading)
 }
 
 @Composable
@@ -45,9 +53,10 @@ fun FMOutlinedButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    isLoading: Boolean = false
 ) {
-    FMButton(FMButtonVariant.Outlined, text, onClick, modifier, enabled)
+    FMButton(FMButtonVariant.Outlined, text, onClick, modifier, enabled, isLoading = isLoading)
 }
 
 @Composable
@@ -55,9 +64,10 @@ fun FMTextButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    isLoading: Boolean = false
 ) {
-    FMButton(FMButtonVariant.Text, text, onClick, modifier, enabled)
+    FMButton(FMButtonVariant.Text, text, onClick, modifier, enabled, isLoading = isLoading)
 }
 
 internal enum class FMButtonVariant {
@@ -73,13 +83,15 @@ internal fun FMButton(
     onClick: () -> Unit,
     modifier: Modifier,
     enabled: Boolean,
-    interactionSource: MutableInteractionSource = remember { MutableInteractionSource() }
+    interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    isLoading: Boolean = false
 ) {
     val pressed by interactionSource.collectIsPressedAsState()
     val hovered by interactionSource.collectIsHoveredAsState()
     val focused by interactionSource.collectIsFocusedAsState()
     val colors = FMTheme.colors
     val dimensions = FMTheme.dimensions
+    val clickable = enabled && !isLoading
     val primary = variant == FMButtonVariant.Primary
     val containerColor = when {
         primary && pressed -> colors.accentPressed
@@ -103,10 +115,16 @@ internal fun FMButton(
     val buttonModifier = modifier
         .width(IntrinsicSize.Max)
         .heightIn(min = dimensions.actionMinHeight)
-        .graphicsLayer { translationY = if (enabled && pressed) 1.dp.toPx() else 0f }
+        .semantics {
+            if (isLoading) {
+                contentDescription = text
+                progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+            }
+        }
+        .graphicsLayer { translationY = if (clickable && pressed) 1.dp.toPx() else 0f }
         .drawWithContent {
             drawContent()
-            if (enabled && focused) {
+            if (clickable && focused) {
                 val strokeWidth = 2.dp.toPx()
                 val outset = 3.dp.toPx() + strokeWidth / 2
                 drawRect(
@@ -118,13 +136,21 @@ internal fun FMButton(
             }
         }
     val padding = PaddingValues(horizontal = dimensions.spaceMedium, vertical = 12.dp)
-    val label: @Composable () -> Unit = {
-        Text(
-            text = text,
-            modifier = Modifier.fillMaxWidth(),
-            style = FMTheme.typography.button,
-            textAlign = TextAlign.Start
-        )
+    val content: @Composable () -> Unit = {
+        if (isLoading) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(22.dp).clearAndSetSemantics {},
+                color = colors.accent,
+                strokeWidth = 2.dp
+            )
+        } else {
+            Text(
+                text = text,
+                modifier = Modifier.fillMaxWidth(),
+                style = FMTheme.typography.button,
+                textAlign = TextAlign.Start
+            )
+        }
     }
 
     // The palette and the outer focus outline provide the interaction feedback for these buttons.
@@ -133,41 +159,41 @@ internal fun FMButton(
             FMButtonVariant.Primary -> Button(
                 onClick = onClick,
                 modifier = buttonModifier,
-                enabled = enabled,
+                enabled = clickable,
                 shape = fmActionShape,
                 colors = buttonColors,
                 elevation = null,
                 contentPadding = padding,
                 interactionSource = interactionSource
-            ) { label() }
+            ) { content() }
 
             FMButtonVariant.Outlined -> OutlinedButton(
                 onClick = onClick,
                 modifier = buttonModifier,
-                enabled = enabled,
+                enabled = clickable,
                 shape = fmActionShape,
                 colors = buttonColors,
                 border = BorderStroke(
                     width = 1.dp,
                     color = when {
-                        !enabled -> colors.border.copy(alpha = 0.6f)
+                        !clickable -> colors.border.copy(alpha = 0.6f)
                         pressed || hovered -> colors.textMuted
                         else -> colors.border
                     }
                 ),
                 contentPadding = padding,
                 interactionSource = interactionSource
-            ) { label() }
+            ) { content() }
 
             FMButtonVariant.Text -> TextButton(
                 onClick = onClick,
                 modifier = buttonModifier,
-                enabled = enabled,
+                enabled = clickable,
                 shape = fmActionShape,
                 colors = buttonColors,
                 contentPadding = padding,
                 interactionSource = interactionSource
-            ) { label() }
+            ) { content() }
         }
     }
 }
