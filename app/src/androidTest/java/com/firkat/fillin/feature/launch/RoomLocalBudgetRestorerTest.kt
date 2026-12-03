@@ -2,7 +2,7 @@ package com.firkat.fillin.feature.launch
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.firkat.fillin.feature.budgetprofile.BudgetProfilesDeviceTest
-import com.firkat.fillin.feature.launch.data.RoomLocalBudgetRestorer
+import com.firkat.fillin.feature.budgetsetup.data.RoomLocalBudgetRestorer
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test

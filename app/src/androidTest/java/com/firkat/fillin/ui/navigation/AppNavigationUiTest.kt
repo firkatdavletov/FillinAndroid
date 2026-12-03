@@ -30,9 +30,10 @@ import com.firkat.fillin.feature.budgetconnection.BudgetConnectionDeviceTest
 import com.firkat.fillin.feature.budgetconnection.ui.BudgetConnectionViewModel
 import com.firkat.fillin.feature.budgetprofile.data.BudgetDatabaseFactory
 import com.firkat.fillin.feature.budgetsetup.data.RoomActiveBudgetReadiness
+import com.firkat.fillin.feature.budgetsetup.data.RoomLocalBudgetRestorer
+import com.firkat.fillin.feature.budgetsetup.domain.ActiveBudgetCheck
 import com.firkat.fillin.feature.budgetsetup.domain.BudgetSetupMode
 import com.firkat.fillin.feature.categories.domain.model.CategoryKind
-import com.firkat.fillin.feature.launch.data.RoomLocalBudgetRestorer
 import com.firkat.fillin.feature.launch.presentation.LaunchViewModel
 import com.firkat.fillin.feature.operationhistory.domain.model.Operation
 import com.firkat.fillin.feature.operationhistory.domain.model.OperationHistoryFilter
@@ -54,6 +55,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -353,18 +355,21 @@ class AppNavigationUiTest {
                             )
                         )
                     }
-                    viewModel {
-                        LaunchViewModel(
+                    single {
+                        ActiveBudgetCheck(
                             auth,
                             RoomLocalBudgetRestorer(env.registry, BudgetDatabaseFactory(env.context), env.manager),
                             RoomActiveBudgetReadiness(env.manager),
-                            access
+                            access,
+                            env.manager.applicationScope + Dispatchers.Main.immediate
                         )
                     }
+                    viewModel { LaunchViewModel(auth, get(), access) }
                     viewModel {
                         AppNavigationViewModel(
                             auth,
                             get(),
+                            budgetCheck = get(),
                             access = access,
                             activeBudget = env.manager
                         )

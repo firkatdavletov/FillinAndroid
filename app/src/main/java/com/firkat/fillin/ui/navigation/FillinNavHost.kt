@@ -56,6 +56,7 @@ import com.firkat.fillin.feature.budgetmanagement.ui.BudgetEditRoute
 import com.firkat.fillin.feature.budgetprofile.data.ActiveBudgetManager
 import com.firkat.fillin.feature.budgetprofile.ui.ActiveBudgetContent
 import com.firkat.fillin.feature.budgetprofile.ui.MainBudgetViewModelStore
+import com.firkat.fillin.feature.budgetsetup.domain.BudgetSetupMode
 import com.firkat.fillin.feature.budgetsetup.ui.BudgetSetupRoute
 import com.firkat.fillin.feature.budgetsetup.ui.BudgetSetupViewModel
 import com.firkat.fillin.feature.budgetsetup.ui.interactor.BudgetSetupAction
@@ -65,7 +66,8 @@ import com.firkat.fillin.feature.categories.ui.CategoriesRoute
 import com.firkat.fillin.feature.dailylimit.ui.DailyLimitDetailsRoute
 import com.firkat.fillin.feature.dashboard.widgets.balanceforecast.ui.ForecastDetailsRoute
 import com.firkat.fillin.feature.editcategory.ui.EditCategoryRoute
-import com.firkat.fillin.feature.launch.presentation.LaunchRoute
+import com.firkat.fillin.feature.launch.presentation.LaunchDestination
+import com.firkat.fillin.feature.launch.presentation.LaunchScreen
 import com.firkat.fillin.feature.launch.presentation.LaunchViewModel
 import com.firkat.fillin.feature.main.ui.MainScreen
 import com.firkat.fillin.feature.operationhistory.ui.OperationCreateRoute
@@ -292,7 +294,11 @@ fun FillinNavHost(
         entryProvider =
         entryProvider {
             entry<AppRoute.Launch>(metadata = metadata { put(LaunchScreenKey, true) }) {
-                LaunchRoute { navigation.observeLaunch(launch) }
+                LaunchScreen(
+                    viewModel = launch,
+                    isActive = navigation.backStack.lastOrNull() == AppRoute.Launch,
+                    onNavigate = { destination -> navigateFromLaunch(navigation, destination) }
+                )
             }
             entry<AppRoute.DailyLimitDetails> { route ->
                 val models: MainBudgetViewModelStore = viewModel(key = "daily-limit-details")
@@ -582,6 +588,19 @@ fun FillinNavHost(
             }
         }
     )
+}
+
+internal fun navigateFromLaunch(navigation: AppNavigationViewModel, destination: LaunchDestination) {
+    if (!navigation.prepareLaunchNavigation()) return
+    when (destination) {
+        LaunchDestination.Main -> navigation.openMain()
+        LaunchDestination.Auth -> if (navigation.cloudAllowed) {
+            navigation.replaceWith(AppRoute.Auth)
+        } else {
+            navigation.openSetup(BudgetSetupMode.Local)
+        }
+        LaunchDestination.BudgetSetup -> navigation.openSetup(BudgetSetupMode.Local)
+    }
 }
 
 @Composable

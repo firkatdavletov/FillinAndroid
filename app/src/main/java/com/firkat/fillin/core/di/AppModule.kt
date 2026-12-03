@@ -21,7 +21,10 @@ import com.firkat.fillin.feature.budgetprofile.data.RoomBudgetProfileRegistry
 import com.firkat.fillin.feature.budgetprofile.di.budgetModule
 import com.firkat.fillin.feature.budgetprofile.domain.BudgetProfileRegistry
 import com.firkat.fillin.feature.budgetsetup.data.RoomActiveBudgetReadiness
+import com.firkat.fillin.feature.budgetsetup.data.RoomLocalBudgetRestorer
+import com.firkat.fillin.feature.budgetsetup.domain.ActiveBudgetCheck
 import com.firkat.fillin.feature.budgetsetup.domain.ActiveBudgetReadiness
+import com.firkat.fillin.feature.budgetsetup.domain.LocalBudgetRestorer
 import com.firkat.fillin.feature.budgettransfer.di.budgetTransferModule
 import com.firkat.fillin.feature.launch.di.launchModule
 import com.firkat.fillin.feature.operationhistory.data.remote.OperationSyncApi
@@ -40,6 +43,8 @@ import com.firkat.fillin.feature.sync.data.LocalOnlyCloudApi
 import com.firkat.fillin.feature.sync.data.RetiredBudgetSyncApi
 import com.firkat.fillin.feature.sync.data.RetiredOperationSyncApi
 import com.firkat.fillin.ui.navigation.AppNavigationViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.plus
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -66,6 +71,7 @@ val appModule =
             AppNavigationViewModel(
                 auth = get(),
                 savedState = get(),
+                budgetCheck = get(),
                 access = get(),
                 activeBudget = get()
             )
@@ -73,6 +79,16 @@ val appModule =
         single<ActiveBudgetReadiness> {
             RoomActiveBudgetReadiness(
                 manager = get()
+            )
+        }
+        single<LocalBudgetRestorer> { RoomLocalBudgetRestorer(get(), get(), get()) }
+        single {
+            ActiveBudgetCheck(
+                auth = get(),
+                localBudget = get(),
+                readiness = get(),
+                access = get(),
+                scope = get<ActiveBudgetManager>().applicationScope + Dispatchers.Main.immediate
             )
         }
         single {

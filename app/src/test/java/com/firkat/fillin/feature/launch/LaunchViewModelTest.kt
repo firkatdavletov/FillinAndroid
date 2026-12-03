@@ -6,17 +6,19 @@ import com.firkat.fillin.feature.appaccess.domain.AppMode
 import com.firkat.fillin.feature.auth.domain.AuthRepository
 import com.firkat.fillin.feature.auth.domain.AuthSession
 import com.firkat.fillin.feature.auth.domain.AuthUser
+import com.firkat.fillin.feature.budgetsetup.domain.ActiveBudgetCheck
 import com.firkat.fillin.feature.budgetsetup.domain.ActiveBudgetReadiness
-import com.firkat.fillin.feature.launch.domain.LocalBudgetRestorer
+import com.firkat.fillin.feature.budgetsetup.domain.LocalBudgetRestorer
 import com.firkat.fillin.feature.launch.presentation.LaunchDestination
-import com.firkat.fillin.feature.launch.presentation.LaunchState
 import com.firkat.fillin.feature.launch.presentation.LaunchViewModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -37,6 +39,7 @@ class LaunchViewModelTest {
         override val mode = MutableStateFlow(AppMode.InternalFull)
     }
     private val ready = MutableStateFlow(false)
+    private lateinit var budgetCheck: ActiveBudgetCheck
 
     @Before fun setup() = Dispatchers.setMain(StandardTestDispatcher())
 
@@ -53,7 +56,7 @@ class LaunchViewModelTest {
             false
         }
         runCurrent()
-        assertEquals(LaunchState.WaitingForAccess, model.state.value)
+        assertTrue(model.effects.replayCache.isEmpty())
         assertEquals(0, reads)
         access.initialized.value = true
         runCurrent()
@@ -73,7 +76,7 @@ class LaunchViewModelTest {
         auth.session.value = AuthSession.Loading
         val model = model { false }
         runCurrent()
-        assertTrue(model.state.value is LaunchState.Loading)
+        assertTrue(model.effects.replayCache.isEmpty())
         auth.session.value = AuthSession.Anonymous
         runCurrent()
         assertEquals(LaunchDestination.Auth, model.destination)
@@ -104,13 +107,13 @@ class LaunchViewModelTest {
             localResult.await().also { completedGuestCheck = true }
         }
         runCurrent()
-        assertTrue(model.state.value is LaunchState.Loading)
+        assertTrue(model.effects.replayCache.isEmpty())
         auth.session.value = ACCOUNT
         runCurrent()
         localResult.complete(false)
         runCurrent()
         assertEquals(LaunchDestination.Main, model.destination)
-        assertEquals(ACCOUNT, (model.state.value as LaunchState.Ready).attempt.session)
+        assertTrue(model.isCurrent(model.effects.first()))
         assertFalse(completedGuestCheck)
     }
 
@@ -122,21 +125,39 @@ class LaunchViewModelTest {
             true
         }
         runCurrent()
-        assertTrue(model.state.value is LaunchState.Failed)
-        model.recheckAfterSetup()
+        assertEquals(LaunchDestination.Auth, model.destination)
+        budgetCheck.recheckAfterSetup()
         runCurrent()
         assertEquals(LaunchDestination.Main, model.destination)
         assertEquals(2, reads)
     }
 
-    private val LaunchViewModel.destination get() = (state.value as LaunchState.Ready).destination
+    @Test fun `late subscriber receives the latest effect and cannot use it after a session change`() = runTest {
+        val model = model { false }
+        runCurrent()
+        val guestEffect = model.effects.first()
+        assertEquals(LaunchDestination.Auth, guestEffect.destination)
+        assertTrue(model.isCurrent(guestEffect))
 
-    private fun model(
+        auth.session.value = ACCOUNT
+        assertFalse(model.isCurrent(guestEffect))
+        runCurrent()
+        val accountEffect = model.effects.first()
+        assertEquals(LaunchDestination.BudgetSetup, accountEffect.destination)
+        assertTrue(model.isCurrent(accountEffect))
+    }
+
+    private val LaunchViewModel.destination get() = effects.replayCache.single().destination
+
+    private fun TestScope.model(
         readiness: ActiveBudgetReadiness = ActiveBudgetReadiness { ready },
         restore: suspend () -> Boolean
-    ) = LaunchViewModel(auth, LocalBudgetRestorer { restore() }, readiness, access).also { model ->
-        models.put("launch", model)
-        model.start()
+    ): LaunchViewModel {
+        budgetCheck = ActiveBudgetCheck(auth, LocalBudgetRestorer { restore() }, readiness, access, backgroundScope)
+        return LaunchViewModel(auth, budgetCheck, access).also { model ->
+            models.put("launch", model)
+            model.start()
+        }
     }
 
     private class FakeAuth : AuthRepository {

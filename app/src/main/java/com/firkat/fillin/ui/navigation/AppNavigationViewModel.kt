@@ -7,16 +7,15 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.firkat.fillin.feature.appaccess.domain.AppAccess
 import com.firkat.fillin.feature.auth.domain.AuthRepository
 import com.firkat.fillin.feature.auth.domain.AuthSession
+import com.firkat.fillin.feature.budgetprofile.data.ActiveBudgetManager
+import com.firkat.fillin.feature.budgetsetup.domain.ActiveBudgetCheck
 import com.firkat.fillin.feature.budgetsetup.domain.BudgetSetupMode
 import com.firkat.fillin.feature.budgetsetup.ui.interactor.SetupAuthTarget
 import com.firkat.fillin.feature.budgetsetup.ui.interactor.SetupPage
 import com.firkat.fillin.feature.categories.domain.model.CategoryKind
-import com.firkat.fillin.feature.launch.presentation.LaunchAttempt
-import com.firkat.fillin.feature.launch.presentation.LaunchDestination
-import com.firkat.fillin.feature.launch.presentation.LaunchState
-import com.firkat.fillin.feature.launch.presentation.LaunchViewModel
 import com.firkat.fillin.feature.main.ui.AppDestination
 import com.firkat.fillin.feature.operationhistory.domain.repository.CreateOperationResult
 import com.firkat.fillin.feature.plannedoperations.domain.model.PlannedOperationType
@@ -24,15 +23,17 @@ import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 
 internal data class NewOperationPlanOffer(val operationId: String, val scopeId: String, val started: TimeMark)
 
 class AppNavigationViewModel(
     private val auth: AuthRepository,
-    private val savedState: SavedStateHandle = SavedStateHandle(),
-    private val access: com.firkat.fillin.feature.appaccess.domain.AppAccess? = null,
-    private val activeBudget: com.firkat.fillin.feature.budgetprofile.data.ActiveBudgetManager? = null
+    private val savedState: SavedStateHandle,
+    private val budgetCheck: ActiveBudgetCheck,
+    private val access: AppAccess? = null,
+    private val activeBudget: ActiveBudgetManager? = null
 ) : ViewModel() {
     // A new process starts at Launch and restores an unfinished setup after checking readiness.
     private val entries = mutableStateListOf<AppRoute>(AppRoute.Launch)
@@ -41,7 +42,9 @@ class AppNavigationViewModel(
         private set
     private val resolving = MutableStateFlow(true)
     val resolvingBudget = resolving.asStateFlow()
-    private var launchModel: LaunchViewModel? = null
+    private var lastBudgetStatus: ActiveBudgetCheck.Status? = null
+    private var receivedReadiness = false
+    private var accountChanged = false
     private var budgetReady = false
     private var checkedSession: AuthSession? = null
     internal var mainDestination by mutableStateOf(
@@ -73,6 +76,12 @@ class AppNavigationViewModel(
                 ?.value
                 ?.profile
                 ?.firebaseUid != null
+
+    init {
+        viewModelScope.launch {
+            budgetCheck.status.filterNotNull().collect(::onBudgetStatusChanged)
+        }
+    }
 
     fun closeRestrictedRoutes() {
         if (access?.initialized?.value == false || cloudAllowed) return
@@ -172,10 +181,9 @@ class AppNavigationViewModel(
     }
 
     fun finishSetup() {
-        if (setupActive && entries.last().isBudgetSetup()) {
-            budgetChosen()
-            launchModel?.recheckAfterSetup()
-        }
+        if (!setupActive || !entries.last().isBudgetSetup()) return
+        budgetChosen()
+        budgetCheck.recheckAfterSetup()
     }
 
     private fun clearSetup() {
@@ -214,61 +222,68 @@ class AppNavigationViewModel(
         }
     }
 
-    internal fun observeLaunch(launch: LaunchViewModel) {
-        if (launchModel != null) return
-        launchModel = launch
-        viewModelScope.launch {
-            var attempt: LaunchAttempt? = null
-            var receivedReadiness = false
-            var accountChanged = false
-            launch.state.collect { launchState ->
-                val state = launchState as? LaunchState.CheckingBudget ?: return@collect
-                val session = state.attempt.session
-                if (session != auth.session.value) return@collect
-                val uid = (session as? AuthSession.Authenticated)?.user?.uid
-                if (attempt !== state.attempt) {
-                    val previousUid = (attempt?.session as? AuthSession.Authenticated)?.user?.uid
-                    if (uid == null && previousUid != null) {
-                        clearSetup()
-                        selectMainDestination(AppDestination.Dashboard)
-                        replaceWith(AppRoute.Launch)
-                    }
-                    attempt = state.attempt
-                    accountChanged = uid != previousUid
-                    receivedReadiness = false
-                }
-                when (state) {
-                    is LaunchState.Loading -> {
-                        checkedSession = null
-                        budgetReady = false
-                        resolving.value = true
-                    }
-                    is LaunchState.Failed -> {
-                        checkedSession = session
-                        budgetReady = false
-                        resolving.value = false
-                        if (cloudAllowed) {
-                            clearSetup()
-                            replaceWith(AppRoute.Auth)
-                        } else {
-                            openSetup(BudgetSetupMode.Local)
-                        }
-                    }
-                    is LaunchState.Ready -> {
-                        checkedSession = session
-                        budgetReady = state.destination == LaunchDestination.Main
-                        resolving.value = false
-                        onBudgetChecked(state.destination, uid != null, !receivedReadiness, accountChanged)
-                        receivedReadiness = true
-                    }
+    private fun onBudgetStatusChanged(state: ActiveBudgetCheck.Status) {
+        val session = state.attempt.session
+        if (state == lastBudgetStatus || session != auth.session.value) return
+        val uid = (session as? AuthSession.Authenticated)?.user?.uid
+        val previousAttempt = lastBudgetStatus?.attempt
+        if (previousAttempt !== state.attempt) {
+            val previousUid = (previousAttempt?.session as? AuthSession.Authenticated)?.user?.uid
+            if (uid == null && previousUid != null) {
+                clearSetup()
+                selectMainDestination(AppDestination.Dashboard)
+                replaceWith(AppRoute.Launch)
+            }
+            accountChanged = uid != previousUid
+            receivedReadiness = false
+        }
+        lastBudgetStatus = state
+        resolving.value = state is ActiveBudgetCheck.Status.Checking
+        checkedSession = session.takeUnless { state is ActiveBudgetCheck.Status.Checking }
+        budgetReady = state is ActiveBudgetCheck.Status.Checked && state.budgetReady
+        if (entries.last() == AppRoute.Launch) return
+
+        when (state) {
+            is ActiveBudgetCheck.Status.Checking -> Unit
+            is ActiveBudgetCheck.Status.Failed -> {
+                if (cloudAllowed) {
+                    clearSetup()
+                    replaceWith(AppRoute.Auth)
+                } else {
+                    openSetup(BudgetSetupMode.Local)
                 }
             }
+
+            is ActiveBudgetCheck.Status.Checked -> {
+                onBudgetChecked(uid != null, !receivedReadiness, accountChanged)
+                receivedReadiness = true
+            }
         }
-        launch.start()
+    }
+
+    internal fun prepareLaunchNavigation(): Boolean {
+        val result = budgetCheck.status.value ?: return false
+        if (result is ActiveBudgetCheck.Status.Checking) return false
+        if (entries.last() != AppRoute.Launch || result.attempt.session != auth.session.value) return false
+        // The screen effect can arrive before the navigation model receives the budget status.
+        onBudgetStatusChanged(result)
+        if (result is ActiveBudgetCheck.Status.Failed) {
+            clearSetup()
+        } else {
+            receivedReadiness = true
+            if (setupActive) {
+                if (result.attempt.session is AuthSession.Authenticated && setupAuth != null && cloudAllowed) {
+                    resumeSetup()
+                } else {
+                    restoreSetup()
+                }
+                return false
+            }
+        }
+        return true
     }
 
     private fun onBudgetChecked(
-        destination: LaunchDestination,
         authenticated: Boolean,
         first: Boolean,
         accountChanged: Boolean
@@ -278,8 +293,6 @@ class AppNavigationViewModel(
             first && setupActive -> {
                 if (authenticated && setupAuth != null && cloudAllowed) {
                     resumeSetup()
-                } else if (route == AppRoute.Launch) {
-                    restoreSetup()
                 } else if (!setupFromProfile &&
                     budgetReady &&
                     setupAuth == null &&
@@ -288,16 +301,6 @@ class AppNavigationViewModel(
                 ) {
                     budgetChosen()
                 }
-            }
-
-            route == AppRoute.Launch -> when (destination) {
-                LaunchDestination.Main -> openMain()
-                LaunchDestination.Auth -> if (cloudAllowed) {
-                    replaceWith(AppRoute.Auth)
-                } else {
-                    openSetup(BudgetSetupMode.Local)
-                }
-                LaunchDestination.BudgetSetup -> openSetup(BudgetSetupMode.Local)
             }
 
             first && authenticated && (accountChanged || route == AppRoute.Auth) -> {
@@ -414,13 +417,17 @@ class AppNavigationViewModel(
 
     fun openProfile() = openMainDestination(AppRoute.Profile)
 
-    fun openBudgetEdit(budgetId: String) {
+    fun openBudgetEdit(
+        budgetId: String
+    ) {
         if (entries.lastOrNull() == AppRoute.Profile) {
             openMainDestination(AppRoute.BudgetEdit(budgetId), additionalSource = AppRoute.Profile)
         }
     }
 
-    fun closeBudgetEdit(route: AppRoute.BudgetEdit) {
+    fun closeBudgetEdit(
+        route: AppRoute.BudgetEdit
+    ) {
         if (entries.lastOrNull() == route) back()
     }
 
@@ -492,7 +499,9 @@ class AppNavigationViewModel(
         }
     }
 
-    internal fun dismissPaymentRemainder(route: AppRoute.PlanPaymentRemainder) {
+    internal fun dismissPaymentRemainder(
+        route: AppRoute.PlanPaymentRemainder
+    ) {
         if (entries.lastOrNull() == route) back()
     }
 
@@ -581,7 +590,7 @@ class AppNavigationViewModel(
         if (entries.size > 1 && entries.last() != AppRoute.Launch) entries.removeAt(entries.lastIndex)
     }
 
-    private fun openSetup(
+    internal fun openSetup(
         mode: BudgetSetupMode
     ) {
         clearSetup()
@@ -589,7 +598,7 @@ class AppNavigationViewModel(
         replaceWith(AppRoute.BudgetSetup(mode))
     }
 
-    private fun openMain() {
+    internal fun openMain() {
         cancelPlanOffer()
         if (AppRoute.Main in entries) {
             while (entries.last() != AppRoute.Main) entries.removeAt(entries.lastIndex)
@@ -598,7 +607,7 @@ class AppNavigationViewModel(
         }
     }
 
-    private fun replaceWith(
+    internal fun replaceWith(
         route: AppRoute
     ) {
         cancelPlanOffer()

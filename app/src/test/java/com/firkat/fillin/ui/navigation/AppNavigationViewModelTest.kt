@@ -2,16 +2,18 @@ package com.firkat.fillin.ui.navigation
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewModelScope
 import com.firkat.fillin.feature.appaccess.domain.AppAccess
 import com.firkat.fillin.feature.appaccess.domain.AppMode
 import com.firkat.fillin.feature.auth.domain.AuthRepository
 import com.firkat.fillin.feature.auth.domain.AuthSession
 import com.firkat.fillin.feature.auth.domain.AuthUser
+import com.firkat.fillin.feature.budgetsetup.domain.ActiveBudgetCheck
 import com.firkat.fillin.feature.budgetsetup.domain.ActiveBudgetReadiness
 import com.firkat.fillin.feature.budgetsetup.domain.BudgetSetupMode
+import com.firkat.fillin.feature.budgetsetup.domain.LocalBudgetRestorer
 import com.firkat.fillin.feature.budgetsetup.ui.interactor.SetupAuthTarget
 import com.firkat.fillin.feature.budgetsetup.ui.interactor.SetupPage
-import com.firkat.fillin.feature.launch.domain.LocalBudgetRestorer
 import com.firkat.fillin.feature.launch.presentation.LaunchViewModel
 import com.firkat.fillin.feature.main.ui.AppDestination
 import com.firkat.fillin.feature.plannedoperations.domain.model.PlannedOperationType
@@ -20,8 +22,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -36,6 +41,7 @@ import org.junit.Test
 class AppNavigationViewModelTest {
     private val models = ViewModelStore()
     private val launchModels = mutableMapOf<AppNavigationViewModel, LaunchViewModel>()
+    private val observingLaunch = mutableSetOf<AppNavigationViewModel>()
 
     @Before fun setup() = Dispatchers.setMain(StandardTestDispatcher())
 
@@ -89,6 +95,16 @@ class AppNavigationViewModelTest {
         assertEquals(listOf(AppRoute.Auth), model.backStack)
         model.continueAsGuest()
         assertEquals(listOf(AppRoute.BudgetSetup(BudgetSetupMode.Local)), model.backStack)
+    }
+
+    @Test fun `budget status alone leaves Launch until the screen dispatches its effect`() = runTest {
+        val model = model(FakeAuth()) { true }
+        model.launch.start()
+        runCurrent()
+        assertEquals(listOf(AppRoute.Launch), model.backStack)
+
+        navigateFromLaunch(model, model.launch.effects.first().destination)
+        assertEquals(listOf(AppRoute.Main), model.backStack)
     }
 
     @Test fun `Main closes if the local budget becomes unavailable while Firebase restores`() = runTest {
@@ -732,7 +748,7 @@ class AppNavigationViewModelTest {
         assertFalse(restored.backStack.contains(AppRoute.Main))
     }
 
-    private fun model(
+    private fun TestScope.model(
         auth: AuthRepository,
         ready: MutableStateFlow<Boolean> = MutableStateFlow(true),
         source: ActiveBudgetReadiness = ActiveBudgetReadiness { ready },
@@ -741,17 +757,29 @@ class AppNavigationViewModelTest {
             override val mode = MutableStateFlow(AppMode.InternalFull)
         },
         restore: suspend () -> Boolean
-    ) = AppNavigationViewModel(auth, saved, access).also { navigation ->
-        val launch = LaunchViewModel(auth, LocalBudgetRestorer { restore().also { ready.value = it } }, source, access)
+    ): AppNavigationViewModel {
+        val localBudget = LocalBudgetRestorer { restore().also { ready.value = it } }
+        val budgetCheck = ActiveBudgetCheck(auth, localBudget, source, access, backgroundScope)
+        val navigation = AppNavigationViewModel(auth, saved, budgetCheck, access)
+        val launch = LaunchViewModel(auth, budgetCheck, access)
         val key = models.keys().size
         models.put("navigation-$key", navigation)
         models.put("launch-$key", launch)
         launchModels[navigation] = launch
+        return navigation
     }
 
     private val AppNavigationViewModel.launch get() = launchModels.getValue(this)
 
-    private fun AppNavigationViewModel.onLaunchShown() = observeLaunch(launch)
+    private fun AppNavigationViewModel.onLaunchShown() {
+        if (!observingLaunch.add(this)) return
+        viewModelScope.launch {
+            launch.effects.collect { effect ->
+                if (launch.isCurrent(effect)) navigateFromLaunch(this@onLaunchShown, effect.destination)
+            }
+        }
+        launch.start()
+    }
 
     private class FakeAuth(initial: AuthSession = AuthSession.Anonymous) : AuthRepository {
         override val session = MutableStateFlow(initial)
