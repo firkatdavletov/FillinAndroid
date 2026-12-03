@@ -7,15 +7,12 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.work.Configuration
 import androidx.work.WorkManager
 import com.firkat.fillin.core.di.appModule
-import com.firkat.fillin.feature.appaccess.data.RemoteConfigAppAccess
-import com.firkat.fillin.feature.appaccess.domain.AppMode
 import com.firkat.fillin.feature.budgetmanagement.data.BudgetManagement
 import com.firkat.fillin.feature.budgetprofile.data.ActiveBudgetManager
 import com.firkat.fillin.feature.operationhistory.data.sync.AndroidOperationConnectivity
 import com.firkat.fillin.feature.operationhistory.data.sync.OperationSyncScheduler
 import com.firkat.fillin.feature.operationhistory.data.sync.OperationWorkerFactory
 import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.getKoin
 import org.koin.android.ext.koin.androidContext
@@ -37,8 +34,6 @@ open class FillinApplication :
         }
         val budgets = getKoin().get<ActiveBudgetManager>()
         budgets.start()
-        val access = getKoin().get<RemoteConfigAppAccess>()
-        budgets.applicationScope.launch { access.loadAtStartup(fetchEnabled = automaticSyncEnabled) }
         if (automaticSyncEnabled) {
             val connectivity = getKoin().get<AndroidOperationConnectivity>()
             val scheduler = getKoin().get<OperationSyncScheduler>()
@@ -52,21 +47,6 @@ open class FillinApplication :
                 budgets.active.filterNotNull().collect { scheduler.schedule() }
             }
             connectivity.start()
-            budgets.applicationScope.launch {
-                access.initialized.first { it }
-                access.mode.collect { mode ->
-                    if (mode == AppMode.InternalFull) {
-                        scheduler.schedule()
-                        management.schedule()
-                    } else {
-                        getKoin().get<okhttp3.OkHttpClient>(
-                            org.koin.core.qualifier.named("cloud")
-                        ).dispatcher.cancelAll()
-                        work.cancelUniqueWork("budget-management")
-                        budgets.stopCloudSync()
-                    }
-                }
-            }
             ProcessLifecycleOwner.get().lifecycle.addObserver(
                 object : DefaultLifecycleObserver {
                     override fun onStart(

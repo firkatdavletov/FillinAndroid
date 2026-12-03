@@ -2,15 +2,12 @@ package com.firkat.fillin.feature.launch.presentation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.firkat.fillin.feature.appaccess.domain.AppAccess
-import com.firkat.fillin.feature.appaccess.domain.AppMode
 import com.firkat.fillin.feature.auth.domain.AuthRepository
 import com.firkat.fillin.feature.auth.domain.AuthSession
 import com.firkat.fillin.feature.budgetsetup.domain.ActiveBudgetCheck
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 internal enum class LaunchDestination { Main, Auth, BudgetSetup }
@@ -22,8 +19,7 @@ internal data class LaunchEffect(
 
 class LaunchViewModel(
     private val auth: AuthRepository,
-    private val budgetCheck: ActiveBudgetCheck,
-    private val access: AppAccess
+    private val budgetCheck: ActiveBudgetCheck
 ) : ViewModel() {
     // Launch may stop or leave composition while a check is running.
     private val launchEffects = MutableSharedFlow<LaunchEffect>(replay = 1)
@@ -42,7 +38,7 @@ class LaunchViewModel(
 
     private suspend fun observeBudget() {
         var canOfferInitialAuth = true
-        combine(budgetCheck.status, access.mode, ::Pair).collect { (status, mode) ->
+        budgetCheck.status.collect { status ->
             val session = status?.attempt?.session ?: return@collect
             if (session != auth.session.value) return@collect
 
@@ -50,16 +46,12 @@ class LaunchViewModel(
             val destination = when (status) {
                 is ActiveBudgetCheck.Status.Checked -> when {
                     status.budgetReady -> LaunchDestination.Main
-                    !canOfferInitialAuth || mode == AppMode.OfflineFree -> LaunchDestination.BudgetSetup
+                    !canOfferInitialAuth -> LaunchDestination.BudgetSetup
                     session == AuthSession.Loading -> return@collect
                     session is AuthSession.Authenticated -> LaunchDestination.BudgetSetup
                     else -> LaunchDestination.Auth
                 }
-                is ActiveBudgetCheck.Status.Failed -> if (mode == AppMode.OfflineFree) {
-                    LaunchDestination.BudgetSetup
-                } else {
-                    LaunchDestination.Auth
-                }
+                is ActiveBudgetCheck.Status.Failed -> LaunchDestination.Auth
                 is ActiveBudgetCheck.Status.Checking -> return@collect
             }
             if (status is ActiveBudgetCheck.Status.Checked && destination != LaunchDestination.Auth) {

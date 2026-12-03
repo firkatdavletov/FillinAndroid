@@ -85,15 +85,6 @@ class ActiveBudgetManager(
         }
     }
 
-    suspend fun stopCloudSync() = mutex.withLock {
-        runtimes.values.filter { it.profile.kind == BudgetProfileKind.CLOUD }.forEach { runtime ->
-            runtime.retain()?.use {
-                cancelWork(runtime.profile.syncIdentity)
-                it.scope.get<OperationSyncRequests>().cancelForeground()
-            }
-        }
-    }
-
     suspend fun restore() = mutex.withLock {
         try {
             var uid: String?

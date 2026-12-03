@@ -1,7 +1,5 @@
 package com.firkat.fillin.feature.budgetsetup.domain
 
-import com.firkat.fillin.feature.appaccess.domain.AppAccess
-import com.firkat.fillin.feature.appaccess.domain.AppMode
 import com.firkat.fillin.feature.auth.domain.AuthRepository
 import com.firkat.fillin.feature.auth.domain.AuthSession
 import kotlinx.coroutines.CancellationException
@@ -15,7 +13,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
@@ -25,7 +22,6 @@ class ActiveBudgetCheck(
     private val auth: AuthRepository,
     private val localBudget: LocalBudgetRestorer,
     private val readiness: ActiveBudgetReadiness,
-    private val access: AppAccess,
     scope: CoroutineScope
 ) {
     internal class Attempt(val session: AuthSession, val hasSignedOut: Boolean)
@@ -51,7 +47,6 @@ class ActiveBudgetCheck(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun observe() = flow<Status> {
-        access.initialized.first { it }
         var previousSession: AuthSession? = null
         var hasCheckedBudget = false
         var hasSignedOut = false
@@ -69,10 +64,10 @@ class ActiveBudgetCheck(
                     if (session !is AuthSession.Authenticated && (!hasCheckedBudget || signedOut || retrying)) {
                         localBudget.restoreCreatedBudget()
                     }
-                    combine(readiness.observe().distinctUntilChanged(), access.mode, ::Pair).collect { (ready, mode) ->
+                    readiness.observe().distinctUntilChanged().collect { ready ->
                         currentCoroutineContext().ensureActive()
                         if (auth.session.value != session) return@collect
-                        if (ready || mode == AppMode.OfflineFree || session != AuthSession.Loading || hasSignedOut) {
+                        if (ready || session != AuthSession.Loading || hasSignedOut) {
                             hasCheckedBudget = true
                         }
                         emit(Status.Checked(attempt, ready))

@@ -362,11 +362,10 @@ class AppNavigationUiTest {
                             auth,
                             RoomLocalBudgetRestorer(env.registry, BudgetDatabaseFactory(env.context), env.manager),
                             RoomActiveBudgetReadiness(env.manager),
-                            access,
                             env.manager.applicationScope + Dispatchers.Main.immediate
                         )
                     }
-                    viewModel { LaunchViewModel(auth, get(), access) }
+                    viewModel { LaunchViewModel(auth, get()) }
                     viewModel {
                         AppNavigationViewModel(
                             auth,
@@ -595,9 +594,8 @@ class AppNavigationUiTest {
 
     @Test fun missingFirebaseConfigurationStillAllowsGuestSetup() {
         env.auth.session.value = AuthSession.Unavailable
-        access.revoke()
-        show(expectedRoute = AppRoute.BudgetSetup(BudgetSetupMode.Local))
-        compose.onNodeWithTag("auth_screen").assertDoesNotExist()
+        show()
+        continueAsGuest()
         compose.onNodeWithText("Настройте свой бюджет").assertIsDisplayed()
         compose.onNodeWithText("Продолжить без авторизации").assertDoesNotExist()
         compose.onNodeWithTag("main_screen").assertDoesNotExist()
@@ -900,24 +898,9 @@ class AppNavigationUiTest {
         compose.onNodeWithTag("auth_screen").assertDoesNotExist()
     }
 
-    @Test fun startupWaitsForCachedAccessBeforeShowingAuth() {
+    @Test fun startupShowsAuthWhileAccessInitializationIsPending() {
         access.initialized.value = false
-        access.mode.value = AppMode.OfflineFree
-        show(expectedRoute = null)
-        compose.runOnIdle {
-            assertTrue(navigation.backStack.isEmpty())
-            assertFalse(routeComposed)
-        }
-        compose.onNodeWithTag("budget_setup_screen").assertDoesNotExist()
-        compose.onNodeWithTag("auth_screen").assertDoesNotExist()
-
-        compose.runOnIdle {
-            access.mode.value = AppMode.InternalFull
-            access.initialized.value = true
-        }
-        compose.waitUntil(5000) {
-            compose.onAllNodesWithTag("auth_screen").fetchSemanticsNodes().isNotEmpty()
-        }
+        show()
         compose.runOnIdle { assertTrue(routeComposed) }
     }
 

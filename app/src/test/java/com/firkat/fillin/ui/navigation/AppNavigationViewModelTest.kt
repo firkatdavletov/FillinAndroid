@@ -769,9 +769,9 @@ class AppNavigationViewModelTest {
         restore: suspend () -> Boolean
     ): AppNavigationViewModel {
         val localBudget = LocalBudgetRestorer { restore().also { ready.value = it } }
-        val budgetCheck = ActiveBudgetCheck(auth, localBudget, source, access, backgroundScope)
+        val budgetCheck = ActiveBudgetCheck(auth, localBudget, source, backgroundScope)
         val navigation = AppNavigationViewModel(auth, saved, budgetCheck, access)
-        val launch = LaunchViewModel(auth, budgetCheck, access)
+        val launch = LaunchViewModel(auth, budgetCheck)
         val key = models.keys().size
         models.put("navigation-$key", navigation)
         models.put("launch-$key", launch)

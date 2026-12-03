@@ -1,6 +1,5 @@
 package com.firkat.fillin.core.di
 
-import android.util.Log
 import androidx.room.Room
 import androidx.work.WorkManager
 import com.firkat.fillin.BuildConfig
@@ -8,8 +7,8 @@ import com.firkat.fillin.analytics.di.analyticsModule
 import com.firkat.fillin.core.network.BackendHeadersInterceptor
 import com.firkat.fillin.core.network.InstallationIdStore
 import com.firkat.fillin.feature.appaccess.data.CloudAccessInterceptor
-import com.firkat.fillin.feature.appaccess.data.RemoteConfigAppAccess
 import com.firkat.fillin.feature.appaccess.domain.AppAccess
+import com.firkat.fillin.feature.appaccess.domain.AppMode
 import com.firkat.fillin.feature.auth.di.authModule
 import com.firkat.fillin.feature.budgetconnection.di.budgetConnectionModule
 import com.firkat.fillin.feature.budgetprofile.data.ActiveBudgetManager
@@ -35,8 +34,6 @@ import com.firkat.fillin.feature.operationhistory.data.sync.OperationWorkerFacto
 import com.firkat.fillin.feature.operationhistory.data.sync.WorkManagerOperationSyncScheduler
 import com.firkat.fillin.feature.profile.di.profileModule
 import com.firkat.fillin.feature.profile.domain.DeletionStore
-import com.firkat.fillin.feature.remoteconfig.data.FirebaseAppRemoteConfig
-import com.firkat.fillin.feature.remoteconfig.domain.AppRemoteConfig
 import com.firkat.fillin.feature.sync.data.BudgetSyncApi
 import com.firkat.fillin.feature.sync.data.CloudBudgetApi
 import com.firkat.fillin.feature.sync.data.LocalOnlyCloudApi
@@ -44,6 +41,8 @@ import com.firkat.fillin.feature.sync.data.RetiredBudgetSyncApi
 import com.firkat.fillin.feature.sync.data.RetiredOperationSyncApi
 import com.firkat.fillin.ui.navigation.AppNavigationViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.plus
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
@@ -87,7 +86,6 @@ val appModule =
                 auth = get(),
                 localBudget = get(),
                 readiness = get(),
-                access = get(),
                 scope = get<ActiveBudgetManager>().applicationScope + Dispatchers.Main.immediate
             )
         }
@@ -97,14 +95,6 @@ val appModule =
                 explicitNulls = false
             }
         }
-        single {
-            if (BuildConfig.FIREBASE_CONFIGURED) {
-                FirebaseAppRemoteConfig.create(debug = BuildConfig.DEBUG)
-            } else {
-                FirebaseAppRemoteConfig()
-            }
-        }
-        single<AppRemoteConfig> { get<FirebaseAppRemoteConfig>() }
         single {
             InstallationIdStore(
                 directory = androidContext().noBackupFilesDir
@@ -132,14 +122,11 @@ val appModule =
                     get<Json>().asConverterFactory("application/json".toMediaType())
                 ).build()
         }
-        single {
-            RemoteConfigAppAccess(
-                remoteConfig = get(),
-                configured = BuildConfig.FIREBASE_CONFIGURED,
-                logFailure = { Log.w("AppRemoteConfig", "Remote Config fetch failed", it) }
-            )
+        single<AppAccess> {
+            object : AppAccess {
+                override val mode = MutableStateFlow(AppMode.InternalFull).asStateFlow()
+            }
         }
-        single<AppAccess> { get<RemoteConfigAppAccess>() }
         single<OkHttpClient>(named("cloud")) {
             val koin = getKoin()
             get<OkHttpClient>().newBuilder()

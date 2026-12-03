@@ -1,8 +1,6 @@
 package com.firkat.fillin.feature.launch
 
 import androidx.lifecycle.ViewModelStore
-import com.firkat.fillin.feature.appaccess.domain.AppAccess
-import com.firkat.fillin.feature.appaccess.domain.AppMode
 import com.firkat.fillin.feature.auth.domain.AuthRepository
 import com.firkat.fillin.feature.auth.domain.AuthSession
 import com.firkat.fillin.feature.auth.domain.AuthUser
@@ -34,10 +32,6 @@ import org.junit.Test
 class LaunchViewModelTest {
     private val models = ViewModelStore()
     private val auth = FakeAuth()
-    private val access = object : AppAccess {
-        override val initialized = MutableStateFlow(true)
-        override val mode = MutableStateFlow(AppMode.InternalFull)
-    }
     private val ready = MutableStateFlow(false)
     private lateinit var budgetCheck: ActiveBudgetCheck
 
@@ -48,17 +42,12 @@ class LaunchViewModelTest {
         Dispatchers.resetMain()
     }
 
-    @Test fun `waiting for cached access delays the budget check`() = runTest {
-        access.initialized.value = false
+    @Test fun `an anonymous session checks the local budget and offers Auth at launch`() = runTest {
         var reads = 0
         val model = model {
             reads++
             false
         }
-        runCurrent()
-        assertTrue(model.effects.replayCache.isEmpty())
-        assertEquals(0, reads)
-        access.initialized.value = true
         runCurrent()
         assertEquals(LaunchDestination.Auth, model.destination)
         assertEquals(1, reads)
@@ -72,7 +61,7 @@ class LaunchViewModelTest {
         assertEquals(LaunchDestination.Main, model.destination)
     }
 
-    @Test fun `empty device waits for Firebase before offering Auth in InternalFull`() = runTest {
+    @Test fun `empty device waits for Firebase before offering Auth`() = runTest {
         auth.session.value = AuthSession.Loading
         val model = model { false }
         runCurrent()
@@ -82,12 +71,11 @@ class LaunchViewModelTest {
         assertEquals(LaunchDestination.Auth, model.destination)
     }
 
-    @Test fun `empty device goes straight to setup in OfflineFree`() = runTest {
-        access.mode.value = AppMode.OfflineFree
-        auth.session.value = AuthSession.Loading
+    @Test fun `an unavailable Firebase session can still reach Auth`() = runTest {
+        auth.session.value = AuthSession.Unavailable
         val model = model { false }
         runCurrent()
-        assertEquals(LaunchDestination.BudgetSetup, model.destination)
+        assertEquals(LaunchDestination.Auth, model.destination)
     }
 
     @Test fun `authenticated session uses account readiness to select setup or Main`() = runTest {
@@ -153,8 +141,8 @@ class LaunchViewModelTest {
         readiness: ActiveBudgetReadiness = ActiveBudgetReadiness { ready },
         restore: suspend () -> Boolean
     ): LaunchViewModel {
-        budgetCheck = ActiveBudgetCheck(auth, LocalBudgetRestorer { restore() }, readiness, access, backgroundScope)
-        return LaunchViewModel(auth, budgetCheck, access).also { model ->
+        budgetCheck = ActiveBudgetCheck(auth, LocalBudgetRestorer { restore() }, readiness, backgroundScope)
+        return LaunchViewModel(auth, budgetCheck).also { model ->
             models.put("launch", model)
             model.start()
         }
