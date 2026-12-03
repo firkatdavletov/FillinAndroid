@@ -27,6 +27,7 @@ import com.firkat.fillin.feature.auth.ui.interactor.AuthInteractor
 import com.firkat.fillin.feature.auth.ui.interactor.AuthReducer
 import com.firkat.fillin.feature.auth.ui.interactor.AuthState
 import com.firkat.fillin.feature.auth.ui.viewmodel.AuthViewModel
+import com.firkat.fillin.feature.auth.ui.viewmodel.EmailInputViewModel
 import com.firkat.fillin.feature.budgetconnection.BudgetConnectionDeviceTest
 import com.firkat.fillin.feature.budgetconnection.ui.BudgetConnectionViewModel
 import com.firkat.fillin.feature.budgetprofile.data.BudgetDatabaseFactory
@@ -85,6 +86,8 @@ class AppNavigationUiTest {
     private var pickerCalls = 0
     private var authModelsCreated = 0
     private var profileCalls = 0
+    private var lookupEmail: suspend (String) -> Boolean = { false }
+    private val emailDestinations = mutableListOf<Pair<String, String>>()
     private var signInAction: suspend () -> Unit = { env.auth.login("owner") }
     private var launcher = GoogleSignInLauncher {
         pickerCalls++
@@ -338,6 +341,7 @@ class AppNavigationUiTest {
             listOf(
                 module {
                     single<AppAccess> { access }
+                    viewModel { EmailInputViewModel { email -> lookupEmail(email) } }
                     viewModel {
                         authModelsCreated++
                         AuthViewModel(
@@ -491,7 +495,12 @@ class AppNavigationUiTest {
                         navigation = koinViewModel(viewModelStoreOwner = compose.activity)
                         val launch: LaunchViewModel = koinViewModel(viewModelStoreOwner = compose.activity)
                         LaunchedEffect(launch) { launch.start() }
-                        FillinNavHost(launch = launch, onRouteComposed = { routeComposed = true })
+                        FillinNavHost(
+                            launch = launch,
+                            navigateToInputPassword = { emailDestinations += "password" to it },
+                            navigateToRegistration = { emailDestinations += "registration" to it },
+                            onRouteComposed = { routeComposed = true }
+                        )
                     }
                 }
             }
@@ -567,7 +576,7 @@ class AppNavigationUiTest {
         assertEquals(0, pickerCalls)
     }
 
-    @Test fun explicitCloudCreationOpensAuthAndEmailOpensLogin() {
+    @Test fun explicitCloudCreationOpensAuthAndEmailOpensEmailInput() {
         show()
         continueAsGuest()
         openSetupAuth()
@@ -575,6 +584,59 @@ class AppNavigationUiTest {
         compose.onNodeWithText("Профиль").assertDoesNotExist()
         compose.onNodeWithText("Продолжить с email").performClick()
         compose.onNodeWithTag("email_input").assertIsDisplayed()
+        compose.onNodeWithTag("password_input").assertDoesNotExist()
+        compose.onNodeWithText("Назад").performClick()
+        compose.onNodeWithTag("auth_screen").assertIsDisplayed()
+        compose.onNodeWithText("Продолжить с email").performClick()
+        compose.onNodeWithTag("email_input").assertIsDisplayed()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithTag("auth_screen").assertIsDisplayed()
+    }
+
+    @Test fun emailInputValidatesAndDispatchesEachDestination() {
+        lookupEmail = { it == "known@example.test" }
+        compose.runOnUiThread {
+            compose.activity.enableEdgeToEdge()
+            compose.activity.window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
+        show()
+        compose.onNodeWithText("Продолжить с email").performClick()
+        compose.onNodeWithTag("email_submit").performScrollTo().performClick()
+        compose.onNodeWithText("Введите адрес электронной почты.").assertIsDisplayed()
+        val input = compose.onNodeWithTag("email_input")
+        input.performTextInput("bad")
+        input.performImeAction()
+        compose.onNodeWithText("Введите email в формате name@example.com.").performScrollTo().assertIsDisplayed()
+        compose.runOnIdle { assertTrue(emailDestinations.isEmpty()) }
+
+        input.performTextReplacement("known@example.test")
+        input.performImeAction()
+        compose.runOnIdle { assertEquals(listOf("password" to "known@example.test"), emailDestinations) }
+
+        input.performTextReplacement("new@example.test")
+        compose.onNodeWithTag("email_submit").performScrollTo().performClick()
+        compose.runOnIdle {
+            assertEquals(
+                listOf("password" to "known@example.test", "registration" to "new@example.test"),
+                emailDestinations
+            )
+        }
+    }
+
+    @Test fun leavingEmailCancelsLookupAndDropsItsResult() {
+        val response = CompletableDeferred<Boolean>()
+        lookupEmail = { response.await() }
+        show()
+        compose.onNodeWithText("Продолжить с email").performClick()
+        compose.onNodeWithTag("email_input").performTextInput("known@example.test")
+        compose.onNodeWithTag("email_input").performImeAction()
+        compose.onNodeWithTag("email_submit").assertIsNotEnabled()
+        compose.onNodeWithText("Назад").performClick()
+        response.complete(true)
+        compose.onNodeWithTag("auth_screen").assertIsDisplayed()
+        compose.onNodeWithText("Продолжить с email").performClick()
+        compose.onNodeWithTag("email_input").assertIsEnabled()
+        compose.runOnIdle { assertTrue(emailDestinations.isEmpty()) }
     }
 
     @Test fun pendingEmailCanReturnToLocalBudgetThroughProfile() {

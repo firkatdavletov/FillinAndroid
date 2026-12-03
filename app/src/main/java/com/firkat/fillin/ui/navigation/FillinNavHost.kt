@@ -38,9 +38,11 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavMetadataKey
+import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.get
 import androidx.navigation3.runtime.metadata
+import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.runtime.result.LocalResultEventBus
 import androidx.navigation3.runtime.result.rememberResultEventBusNavEntryDecorator
@@ -49,6 +51,7 @@ import com.firkat.fillin.R
 import com.firkat.fillin.feature.auth.domain.AuthSession
 import com.firkat.fillin.feature.auth.domain.userOrNull
 import com.firkat.fillin.feature.auth.ui.AuthScreen
+import com.firkat.fillin.feature.auth.ui.InputEmailScreen
 import com.firkat.fillin.feature.auth.ui.components.messageRes
 import com.firkat.fillin.feature.auth.ui.interactor.AuthAction
 import com.firkat.fillin.feature.auth.ui.interactor.EmailPage
@@ -82,10 +85,17 @@ import com.firkat.fillin.ui.component.SnackbarType
 import com.firkat.fillin.ui.component.showSaldomiSnackbar
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
 private object SetupPageKey : NavMetadataKey<SetupPage>
+
+@Serializable
+private data object AuthWelcome : NavKey
+
+@Serializable
+private data object AuthInputEmail : NavKey
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
@@ -104,6 +114,8 @@ fun FillinNavHost(
             viewModelStoreOwner = checkNotNull(LocalActivity.current as? ComponentActivity)
         ),
     budgets: ActiveBudgetManager = koinInject(),
+    navigateToInputPassword: (String) -> Unit = {},
+    navigateToRegistration: (String) -> Unit = {},
     onRouteComposed: () -> Unit = {}
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -546,9 +558,36 @@ fun FillinNavHost(
                 )
             }
             entry<AppRoute.Auth> {
-                AuthScreen(
-                    onContinueAsGuest = navigation::continueAsGuest,
-                    onContinueWithAccount = navigation::continueWithAccount
+                val authStack = rememberNavBackStack(AuthWelcome)
+                NavDisplay(
+                    backStack = authStack,
+                    onBack = { if (authStack.lastOrNull() == AuthInputEmail) authStack.removeAt(authStack.lastIndex) },
+                    entryDecorators = listOf(
+                        rememberSaveableStateHolderNavEntryDecorator(),
+                        rememberViewModelStoreNavEntryDecorator()
+                    ),
+                    transitionSpec = { slideNavigation(SlideDirection.Start) },
+                    popTransitionSpec = { slideNavigation(SlideDirection.End) },
+                    predictivePopTransitionSpec = { slideNavigation(SlideDirection.End) },
+                    entryProvider = entryProvider {
+                        entry(AuthWelcome) {
+                            AuthScreen(
+                                onContinueAsGuest = navigation::continueAsGuest,
+                                onContinueWithAccount = navigation::continueWithAccount,
+                                onEmailClick = { if (authStack.lastOrNull() == AuthWelcome) authStack.add(AuthInputEmail) }
+                            )
+                        }
+                        entry(AuthInputEmail) {
+                            InputEmailScreen(
+                                navigateToInputPassword = { email ->
+                                    if (authStack.lastOrNull() == AuthInputEmail) navigateToInputPassword(email)
+                                },
+                                navigateToRegistration = { email ->
+                                    if (authStack.lastOrNull() == AuthInputEmail) navigateToRegistration(email)
+                                }
+                            )
+                        }
+                    }
                 )
             }
             entry<AppRoute.BudgetSetup>(metadata = metadata { put(SetupPageKey, SetupPage.Create) }) { route ->

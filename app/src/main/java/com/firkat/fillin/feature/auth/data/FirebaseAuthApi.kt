@@ -3,6 +3,7 @@ package com.firkat.fillin.feature.auth.data
 import com.firkat.fillin.feature.auth.domain.ServerUser
 import kotlinx.serialization.Serializable
 import retrofit2.Response
+import retrofit2.http.Body
 import retrofit2.http.Header
 import retrofit2.http.POST
 
@@ -21,4 +22,17 @@ interface FirebaseAuthApi {
     suspend fun authenticate(
         @Header("Authorization") authorization: String
     ): Response<ServerUserDto>
+}
+
+@Serializable
+internal data class EmailLookupRequest(val email: String)
+
+@Serializable
+internal data class EmailLookupResponse(val exists: Boolean)
+
+internal interface EmailLookupApi {
+    @POST("api/v4/auth/email-exists")
+    suspend fun emailExists(
+        @Body request: EmailLookupRequest
+    ): Response<EmailLookupResponse>
 }

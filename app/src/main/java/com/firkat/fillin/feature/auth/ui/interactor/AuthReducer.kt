@@ -4,6 +4,7 @@ import com.firkat.fillin.core.mvi.Reducer
 import com.firkat.fillin.feature.auth.domain.AuthError
 import com.firkat.fillin.feature.auth.domain.AuthSession
 import com.firkat.fillin.feature.auth.domain.ServerProfileState
+import com.firkat.fillin.feature.auth.domain.isValidEmail
 import com.firkat.fillin.feature.auth.domain.userOrNull
 
 class AuthReducer : Reducer<AuthState, AuthAction, AuthEvent> {
@@ -34,9 +35,7 @@ class AuthReducer : Reducer<AuthState, AuthAction, AuthEvent> {
                 when {
                     action.task == EmailTask.Resend && action.nowMillis < resendAt -> this
                     action.task in setOf(EmailTask.Login, EmailTask.Register, EmailTask.Reset) &&
-                        !Regex(
-                            "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"
-                        ).matches(email.trim()) -> withError(AuthError.InvalidEmail)
+                        !isValidEmail(email.trim()) -> withError(AuthError.InvalidEmail)
                     action.task in setOf(EmailTask.Register, EmailTask.LinkPassword) &&
                         (password.length < 12 || password != confirmation) -> withError(AuthError.WeakPassword)
                     else -> copy(emailBusy = true, error = null, notice = null)

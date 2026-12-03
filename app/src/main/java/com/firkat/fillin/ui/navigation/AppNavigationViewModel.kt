@@ -28,6 +28,7 @@ import kotlinx.coroutines.launch
 
 internal data class NewOperationPlanOffer(val operationId: String, val scopeId: String, val started: TimeMark)
 
+@Deprecated("Don't use this viewmodel")
 class AppNavigationViewModel(
     private val auth: AuthRepository,
     private val savedState: SavedStateHandle,
@@ -149,7 +150,11 @@ class AppNavigationViewModel(
     fun authenticateForSetup(
         target: SetupAuthTarget
     ) {
-        if (entries.isEmpty() || !cloudAllowed || !setupActive || auth.session.value is AuthSession.Authenticated) return
+        if (entries.isEmpty() || !cloudAllowed || !setupActive ||
+            auth.session.value is AuthSession.Authenticated
+        ) {
+            return
+        }
         setupAuth = target.name
         if (entries.last() != AppRoute.Auth) entries.add(AppRoute.Auth)
     }
@@ -221,7 +226,9 @@ class AppNavigationViewModel(
         }
     }
 
-    private fun onBudgetStatusChanged(state: ActiveBudgetCheck.Status) {
+    private fun onBudgetStatusChanged(
+        state: ActiveBudgetCheck.Status
+    ) {
         val session = state.attempt.session
         if (state == lastBudgetStatus || session != auth.session.value) return
         val uid = (session as? AuthSession.Authenticated)?.user?.uid
@@ -244,6 +251,7 @@ class AppNavigationViewModel(
 
         when (state) {
             is ActiveBudgetCheck.Status.Checking -> Unit
+
             is ActiveBudgetCheck.Status.Failed -> {
                 if (cloudAllowed) {
                     clearSetup()
@@ -355,7 +363,12 @@ class AppNavigationViewModel(
             openAccountMethods()
             return
         }
-        if (entries.lastOrNull() in listOf(AppRoute.Main, AppRoute.Profile, AppRoute.FamilyAccess, AppRoute.CloudSync) &&
+        if (entries.lastOrNull() in listOf(
+                AppRoute.Main,
+                AppRoute.Profile,
+                AppRoute.FamilyAccess,
+                AppRoute.CloudSync
+            ) &&
             auth.session.value !is AuthSession.Authenticated
         ) {
             entries.add(AppRoute.Auth)

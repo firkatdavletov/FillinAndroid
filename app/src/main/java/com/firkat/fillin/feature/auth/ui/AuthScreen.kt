@@ -61,7 +61,8 @@ fun AuthScreen(
     onContinueAsGuest: () -> Unit,
     onContinueWithAccount: () -> Unit,
     methods: Boolean = false,
-    onBack: () -> Unit = {}
+    onBack: () -> Unit = {},
+    onEmailClick: (() -> Unit)? = null
 ) {
     // Use the same Activity owner as FillinNavHost; leaving this entry must not cancel Firebase exchange.
     val owner = checkNotNull(LocalActivity.current as? ComponentActivity)
@@ -240,12 +241,11 @@ fun AuthScreen(
                 loadingButton = state.selectedButton.takeIf { !state.buttonsEnabled || resolvingBudget },
                 googleEnabled = state.session != AuthSession.Unavailable,
                 onMethodClick = { method ->
-                    val action = when (method) {
-                        AuthButton.Google -> AuthAction.GoogleClicked
-                        AuthButton.Email -> AuthAction.EmailClicked
-                        AuthButton.Guest -> AuthAction.GuestClicked
+                    when (method) {
+                        AuthButton.Google -> viewModel.onAction(AuthAction.GoogleClicked)
+                        AuthButton.Email -> onEmailClick?.invoke() ?: viewModel.onAction(AuthAction.EmailClicked)
+                        AuthButton.Guest -> viewModel.onAction(AuthAction.GuestClicked)
                     }
-                    viewModel.onAction(action)
                 }
             )
         }
