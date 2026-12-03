@@ -12,6 +12,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,7 +68,6 @@ import com.firkat.fillin.feature.dailylimit.ui.DailyLimitDetailsRoute
 import com.firkat.fillin.feature.dashboard.widgets.balanceforecast.ui.ForecastDetailsRoute
 import com.firkat.fillin.feature.editcategory.ui.EditCategoryRoute
 import com.firkat.fillin.feature.launch.presentation.LaunchDestination
-import com.firkat.fillin.feature.launch.presentation.LaunchScreen
 import com.firkat.fillin.feature.launch.presentation.LaunchViewModel
 import com.firkat.fillin.feature.main.ui.MainScreen
 import com.firkat.fillin.feature.operationhistory.ui.OperationCreateRoute
@@ -86,11 +86,11 @@ import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
 private object SetupPageKey : NavMetadataKey<SetupPage>
-private object LaunchScreenKey : NavMetadataKey<Boolean>
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
 fun FillinNavHost(
+    launch: LaunchViewModel,
     navigation: AppNavigationViewModel =
         koinViewModel(
             viewModelStoreOwner = checkNotNull(LocalActivity.current as? ComponentActivity)
@@ -103,12 +103,21 @@ fun FillinNavHost(
         koinViewModel(
             viewModelStoreOwner = checkNotNull(LocalActivity.current as? ComponentActivity)
         ),
-    launch: LaunchViewModel =
-        koinViewModel(
-            viewModelStoreOwner = checkNotNull(LocalActivity.current as? ComponentActivity)
-        ),
-    budgets: ActiveBudgetManager = koinInject()
+    budgets: ActiveBudgetManager = koinInject(),
+    onRouteComposed: () -> Unit = {}
 ) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val activeRoute = navigation.backStack.lastOrNull()
+    val awaitingRoute = activeRoute == null
+    LaunchedEffect(navigation, launch, lifecycleOwner, awaitingRoute) {
+        if (!awaitingRoute) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            launch.effects.collect { effect ->
+                if (launch.isCurrent(effect)) navigateFromLaunch(navigation, effect.destination)
+            }
+        }
+    }
+
     val access: com.firkat.fillin.feature.appaccess.domain.AppAccess = koinInject()
     val accessInitialized by access.initialized.collectAsStateWithLifecycle()
     val setupState by setup.state.collectAsStateWithLifecycle()
@@ -208,12 +217,10 @@ fun FillinNavHost(
             }
         }
     }
-    val activeRoute = navigation.backStack.lastOrNull()
     val authVisible = activeRoute == AppRoute.Auth || activeRoute == AppRoute.AccountMethods
-    if (activeRoute == AppRoute.Launch || (authVisible && state.page == EmailPage.Welcome)) {
+    if (authVisible && state.page == EmailPage.Welcome) {
         FirkMoneySystemBars()
     }
-    val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(
         authVisible,
         state.errorId,
@@ -230,6 +237,8 @@ fun FillinNavHost(
             }
         }
     }
+    if (awaitingRoute) return
+
     val sheetDismissController = remember { BottomSheetDismissController() }
     val setupContent: @Composable (AppRoute, SetupPage) -> Unit = { route, page ->
         BudgetSetupRoute(
@@ -256,20 +265,16 @@ fun FillinNavHost(
         },
         backStack = navigation.backStack,
         transitionSpec = {
-            if (initialState.metadata[LaunchScreenKey] == true) {
-                fadeNavigation()
-            } else {
-                val from = initialState.metadata[SetupPageKey]
-                val to = targetState.metadata[SetupPageKey]
-                // Setup pages replace the top entry, so NavDisplay treats those changes as forward.
-                val returnsWithinSetup = when (from) {
-                    SetupPage.Join -> to == SetupPage.Create
-                    SetupPage.List -> setupState.localFirst && to == SetupPage.Create
-                    SetupPage.Create -> !setupState.localFirst && to == SetupPage.List
-                    null -> false
-                }
-                slideNavigation(if (returnsWithinSetup) SlideDirection.End else SlideDirection.Start)
+            val from = initialState.metadata[SetupPageKey]
+            val to = targetState.metadata[SetupPageKey]
+            // Setup pages replace the top entry, so NavDisplay treats those changes as forward.
+            val returnsWithinSetup = when (from) {
+                SetupPage.Join -> to == SetupPage.Create
+                SetupPage.List -> setupState.localFirst && to == SetupPage.Create
+                SetupPage.Create -> !setupState.localFirst && to == SetupPage.List
+                null -> false
             }
+            slideNavigation(if (returnsWithinSetup) SlideDirection.End else SlideDirection.Start)
         },
         popTransitionSpec = { slideNavigation(SlideDirection.End) },
         predictivePopTransitionSpec = { slideNavigation(SlideDirection.End) },
@@ -293,13 +298,6 @@ fun FillinNavHost(
         ),
         entryProvider =
         entryProvider {
-            entry<AppRoute.Launch>(metadata = metadata { put(LaunchScreenKey, true) }) {
-                LaunchScreen(
-                    viewModel = launch,
-                    isActive = navigation.backStack.lastOrNull() == AppRoute.Launch,
-                    onNavigate = { destination -> navigateFromLaunch(navigation, destination) }
-                )
-            }
             entry<AppRoute.DailyLimitDetails> { route ->
                 val models: MainBudgetViewModelStore = viewModel(key = "daily-limit-details")
                 models.bind(runtime.takeIf { it?.scope?.id == route.budgetScopeId })
@@ -588,6 +586,7 @@ fun FillinNavHost(
             }
         }
     )
+    SideEffect(onRouteComposed)
 }
 
 internal fun navigateFromLaunch(navigation: AppNavigationViewModel, destination: LaunchDestination) {

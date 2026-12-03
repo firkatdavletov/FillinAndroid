@@ -68,10 +68,10 @@ class AppNavigationViewModelTest {
             reads++
             false
         }
-        assertEquals(listOf(AppRoute.Launch), model.backStack)
+        assertTrue(model.backStack.isEmpty())
         model.onLaunchShown()
         runCurrent()
-        assertEquals(listOf(AppRoute.Launch), model.backStack)
+        assertTrue(model.backStack.isEmpty())
         assertEquals(1, reads)
         auth.session.value = AuthSession.Authenticated(USER)
         runCurrent()
@@ -97,11 +97,11 @@ class AppNavigationViewModelTest {
         assertEquals(listOf(AppRoute.BudgetSetup(BudgetSetupMode.Local)), model.backStack)
     }
 
-    @Test fun `budget status alone leaves Launch until the screen dispatches its effect`() = runTest {
+    @Test fun `stack stays empty until the host applies the launch effect`() = runTest {
         val model = model(FakeAuth()) { true }
         model.launch.start()
         runCurrent()
-        assertEquals(listOf(AppRoute.Launch), model.backStack)
+        assertTrue(model.backStack.isEmpty())
 
         navigateFromLaunch(model, model.launch.effects.first().destination)
         assertEquals(listOf(AppRoute.Main), model.backStack)
@@ -136,7 +136,7 @@ class AppNavigationViewModelTest {
         val model = model(FakeAuth()) { result.await() }
         model.onLaunchShown()
         runCurrent()
-        assertEquals(listOf(AppRoute.Launch), model.backStack)
+        assertTrue(model.backStack.isEmpty())
         result.complete(true)
         runCurrent()
         assertEquals(listOf(AppRoute.Main), model.backStack)
@@ -368,14 +368,24 @@ class AppNavigationViewModelTest {
 
     @Test fun `logout opens the local budget and clears account history`() = runTest {
         val auth = FakeAuth(AuthSession.Authenticated(USER))
+        val localCheck = CompletableDeferred<Boolean>()
         var reads = 0
         val model = model(auth) {
             reads++
-            true
+            localCheck.await()
         }
         model.onLaunchShown()
         runCurrent()
+        model.openProfile()
+        assertEquals(listOf(AppRoute.Main, AppRoute.Profile), model.backStack)
+
         auth.signOut()
+        runCurrent()
+        assertTrue(model.backStack.isEmpty())
+        model.back()
+        assertTrue(model.backStack.isEmpty())
+
+        localCheck.complete(true)
         runCurrent()
         model.back()
         assertEquals(listOf(AppRoute.Main), model.backStack)
@@ -446,7 +456,7 @@ class AppNavigationViewModelTest {
         ) { error("Unused") }
         model.onLaunchShown()
         runCurrent()
-        assertEquals(listOf(AppRoute.Launch), model.backStack)
+        assertTrue(model.backStack.isEmpty())
         assertTrue(model.resolvingBudget.value)
         result.complete(true)
         runCurrent()

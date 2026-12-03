@@ -9,8 +9,6 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 sealed interface AppRoute : NavKey {
-    @Serializable data object Launch : AppRoute
-
     @Serializable data class DailyLimitDetails(val budgetScopeId: String) : AppRoute
 
     @Serializable data class ForecastDetails(val budgetScopeId: String) : AppRoute

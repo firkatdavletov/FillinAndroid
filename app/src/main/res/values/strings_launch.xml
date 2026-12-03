@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="launch_loading_label">Загрузка…</string>
-    <string name="launch_loading_description">Проверяем состояние приложения и конфигурацию. Готовим первый экран.</string>
-</resources>

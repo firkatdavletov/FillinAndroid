@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
@@ -98,6 +99,7 @@ class AppNavigationUiTest {
     private lateinit var navigation: AppNavigationViewModel
     private lateinit var authModel: AuthViewModel
     private lateinit var hostContent: @Composable () -> Unit
+    private var routeComposed = false
 
     @Test fun existingCloudSetupOffersFamilyCodeWithoutCreatingAnotherBudget() {
         env.auth.login("owner")
@@ -488,7 +490,9 @@ class AppNavigationUiTest {
                     CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
                         authModel = koinViewModel(viewModelStoreOwner = compose.activity)
                         navigation = koinViewModel(viewModelStoreOwner = compose.activity)
-                        FillinNavHost()
+                        val launch: LaunchViewModel = koinViewModel(viewModelStoreOwner = compose.activity)
+                        LaunchedEffect(launch) { launch.start() }
+                        FillinNavHost(launch = launch, onRouteComposed = { routeComposed = true })
                     }
                 }
             }
@@ -900,8 +904,12 @@ class AppNavigationUiTest {
         access.initialized.value = false
         access.mode.value = AppMode.OfflineFree
         show(expectedRoute = null)
-        compose.onNodeWithTag("launch_screen").assertExists()
+        compose.runOnIdle {
+            assertTrue(navigation.backStack.isEmpty())
+            assertFalse(routeComposed)
+        }
         compose.onNodeWithTag("budget_setup_screen").assertDoesNotExist()
+        compose.onNodeWithTag("auth_screen").assertDoesNotExist()
 
         compose.runOnIdle {
             access.mode.value = AppMode.InternalFull
@@ -910,7 +918,7 @@ class AppNavigationUiTest {
         compose.waitUntil(5000) {
             compose.onAllNodesWithTag("auth_screen").fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithTag("launch_screen").assertDoesNotExist()
+        compose.runOnIdle { assertTrue(routeComposed) }
     }
 
     @Test fun revocationClosesCloudRouteAndHidesProfileActions() {
