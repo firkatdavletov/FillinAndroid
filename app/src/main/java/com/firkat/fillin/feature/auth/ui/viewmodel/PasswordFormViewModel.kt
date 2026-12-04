@@ -4,9 +4,11 @@ import androidx.lifecycle.ViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.serialization.Serializable
 
 internal const val MIN_REGISTRATION_PASSWORD_LENGTH = 12
 
+@Serializable
 internal enum class PasswordFormMode { SignIn, Registration }
 
 internal enum class PasswordFormError { Required, TooShort }

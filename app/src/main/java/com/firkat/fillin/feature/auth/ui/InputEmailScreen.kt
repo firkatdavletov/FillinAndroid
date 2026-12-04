@@ -32,8 +32,8 @@ import com.firkat.fillin.R
 import com.firkat.fillin.feature.auth.ui.components.AuthLayout
 import com.firkat.fillin.feature.auth.ui.components.AuthStepHeader
 import com.firkat.fillin.feature.auth.ui.viewmodel.EmailInputError
-import com.firkat.fillin.feature.auth.ui.viewmodel.EmailInputNavigation
 import com.firkat.fillin.feature.auth.ui.viewmodel.EmailInputViewModel
+import com.firkat.fillin.feature.auth.ui.viewmodel.PasswordFormMode
 import com.firkat.fillin.fmdesignsystem.FMPrimaryButton
 import com.firkat.fillin.fmdesignsystem.FMTextField
 import com.firkat.fillin.fmdesignsystem.FMTheme
@@ -41,25 +41,20 @@ import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
 internal fun InputEmailScreen(
-    navigateToInputPassword: (String) -> Unit,
-    navigateToRegistration: (String) -> Unit
+    navigateToPassword: (String, PasswordFormMode) -> Unit
 ) {
     val viewModel: EmailInputViewModel = koinViewModel()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
     val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     val focusManager = LocalFocusManager.current
-    val inputPassword by rememberUpdatedState(navigateToInputPassword)
-    val register by rememberUpdatedState(navigateToRegistration)
+    val openPasswordForm by rememberUpdatedState(navigateToPassword)
 
     LaunchedEffect(viewModel, lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             viewModel.navigation.collect { event ->
                 focusManager.clearFocus()
-                when (event) {
-                    is EmailInputNavigation.InputPassword -> inputPassword(event.email)
-                    is EmailInputNavigation.Registration -> register(event.email)
-                }
+                openPasswordForm(event.email, event.mode)
             }
         }
     }

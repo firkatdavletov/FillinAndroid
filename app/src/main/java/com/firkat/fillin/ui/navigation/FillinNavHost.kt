@@ -52,8 +52,8 @@ import com.firkat.fillin.feature.auth.domain.AuthSession
 import com.firkat.fillin.feature.auth.domain.userOrNull
 import com.firkat.fillin.feature.auth.ui.AuthScreen
 import com.firkat.fillin.feature.auth.ui.InputEmailScreen
-import com.firkat.fillin.feature.auth.ui.InputPasswordScreen
-import com.firkat.fillin.feature.auth.ui.RegistrationScreen
+import com.firkat.fillin.feature.auth.ui.PasswordFormScreen
+import com.firkat.fillin.feature.auth.ui.viewmodel.PasswordFormMode
 import com.firkat.fillin.feature.auth.ui.components.messageRes
 import com.firkat.fillin.feature.auth.ui.interactor.AuthAction
 import com.firkat.fillin.feature.auth.ui.interactor.EmailPage
@@ -100,8 +100,12 @@ private data object AuthWelcome : NavKey
 private data object AuthInputEmail : NavKey
 
 @Serializable
-private data class AuthInputPassword(val email: String) : NavKey
+private data class AuthInputPassword(
+    val email: String,
+    val mode: PasswordFormMode = PasswordFormMode.SignIn
+) : NavKey
 
+// Retained for previously saved authentication back stacks.
 @Serializable
 private data class AuthRegistration(val email: String) : NavKey
 
@@ -588,23 +592,22 @@ fun FillinNavHost(
                         }
                         entry(AuthInputEmail) {
                             InputEmailScreen(
-                                navigateToInputPassword = { email ->
+                                navigateToPassword = { email, mode ->
                                     if (authStack.lastOrNull() == AuthInputEmail) {
-                                        authStack.add(AuthInputPassword(email))
-                                    }
-                                },
-                                navigateToRegistration = { email ->
-                                    if (authStack.lastOrNull() == AuthInputEmail) {
-                                        authStack.add(AuthRegistration(email))
+                                        authStack.add(AuthInputPassword(email, mode))
                                     }
                                 }
                             )
                         }
                         entry<AuthInputPassword> { route ->
-                            InputPasswordScreen(email = route.email, onBack = popAuthStep)
+                            PasswordFormScreen(email = route.email, mode = route.mode, onBack = popAuthStep)
                         }
                         entry<AuthRegistration> { route ->
-                            RegistrationScreen(email = route.email, onBack = popAuthStep)
+                            PasswordFormScreen(
+                                email = route.email,
+                                mode = PasswordFormMode.Registration,
+                                onBack = popAuthStep
+                            )
                         }
                     }
                 )

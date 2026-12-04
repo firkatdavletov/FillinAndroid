@@ -6,6 +6,7 @@ import com.firkat.fillin.feature.auth.domain.ServerAuthFailure
 import com.firkat.fillin.feature.auth.ui.viewmodel.EmailInputError
 import com.firkat.fillin.feature.auth.ui.viewmodel.EmailInputNavigation
 import com.firkat.fillin.feature.auth.ui.viewmodel.EmailInputViewModel
+import com.firkat.fillin.feature.auth.ui.viewmodel.PasswordFormMode
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -69,7 +70,7 @@ class EmailInputViewModelTest {
         val events = mutableListOf<EmailInputNavigation>()
         val collector = backgroundScope.launch { model.navigation.collect { events += it } }
         runCurrent()
-        assertEquals(listOf(EmailInputNavigation.InputPassword("user@example.test")), events)
+        assertEquals(listOf(EmailInputNavigation("user@example.test", PasswordFormMode.SignIn)), events)
         assertFalse(model.state.value.checking)
 
         collector.cancel()
@@ -89,7 +90,7 @@ class EmailInputViewModelTest {
         val events = mutableListOf<EmailInputNavigation>()
         backgroundScope.launch { model.navigation.collect { events += it } }
         runCurrent()
-        assertEquals(listOf(EmailInputNavigation.InputPassword("user@example.test")), events)
+        assertEquals(listOf(EmailInputNavigation("user@example.test", PasswordFormMode.SignIn)), events)
         assertNull(model.state.value.error)
         assertFalse(model.state.value.checking)
     }
@@ -114,7 +115,7 @@ class EmailInputViewModelTest {
 
         model.onContinue()
         runCurrent()
-        assertEquals(listOf(EmailInputNavigation.Registration("new@example.test")), events)
+        assertEquals(listOf(EmailInputNavigation("new@example.test", PasswordFormMode.Registration)), events)
         assertNull(model.state.value.error)
     }
 }

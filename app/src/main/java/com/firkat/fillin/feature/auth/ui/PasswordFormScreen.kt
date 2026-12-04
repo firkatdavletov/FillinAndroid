@@ -33,34 +33,19 @@ import com.firkat.fillin.feature.auth.ui.viewmodel.PasswordFormError
 import com.firkat.fillin.feature.auth.ui.viewmodel.PasswordFormMode
 import com.firkat.fillin.feature.auth.ui.viewmodel.PasswordFormViewModel
 import com.firkat.fillin.fmdesignsystem.FMPrimaryButton
+import com.firkat.fillin.fmdesignsystem.FMTextButton
 import com.firkat.fillin.fmdesignsystem.FMTextField
 import com.firkat.fillin.fmdesignsystem.FMTheme
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 
 @Composable
-internal fun InputPasswordScreen(
-    email: String,
-    onBack: () -> Unit
-) {
-    PasswordFormScreen(email, PasswordFormMode.SignIn, onBack)
-}
-
-@Composable
-internal fun RegistrationScreen(
-    email: String,
-    onBack: () -> Unit
-) {
-    PasswordFormScreen(email, PasswordFormMode.Registration, onBack)
-}
-
-@Composable
-private fun PasswordFormScreen(
+internal fun PasswordFormScreen(
     email: String,
     mode: PasswordFormMode,
     onBack: () -> Unit
 ) {
-    val viewModel: PasswordFormViewModel = koinViewModel { parametersOf(mode) }
+    val viewModel: PasswordFormViewModel = koinViewModel(key = mode.name) { parametersOf(mode) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -148,6 +133,14 @@ private fun PasswordFormContent(
             onClick = onSubmit,
             modifier = Modifier.fillMaxWidth().testTag("password_submit")
         )
+        if (mode == PasswordFormMode.SignIn) {
+            Spacer(Modifier.height(dimensions.spaceSmall))
+            FMTextButton(
+                text = stringResource(R.string.email_forgot),
+                onClick = {},
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
         Spacer(Modifier.weight(1f))
     }
 }

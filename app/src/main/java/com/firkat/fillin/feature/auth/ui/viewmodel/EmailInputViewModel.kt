@@ -22,10 +22,7 @@ internal data class EmailInputState(
     val checking: Boolean = false
 )
 
-internal sealed interface EmailInputNavigation {
-    data class InputPassword(val email: String) : EmailInputNavigation
-    data class Registration(val email: String) : EmailInputNavigation
-}
+internal data class EmailInputNavigation(val email: String, val mode: PasswordFormMode)
 
 internal class EmailInputViewModel(private val repository: EmailLookupRepository) : ViewModel() {
     private val mutableState = MutableStateFlow(EmailInputState())
@@ -57,15 +54,15 @@ internal class EmailInputViewModel(private val repository: EmailLookupRepository
         mutableState.value = current.copy(email = email, checking = true, error = null)
         viewModelScope.launch {
             try {
-                val destination = if (repository.exists(email)) {
-                    EmailInputNavigation.InputPassword(email)
+                val mode = if (repository.exists(email)) {
+                    PasswordFormMode.SignIn
                 } else {
-                    EmailInputNavigation.Registration(email)
+                    PasswordFormMode.Registration
                 }
-                navigateTo(destination)
+                navigateTo(EmailInputNavigation(email, mode))
             } catch (failure: ServerAuthFailure) {
                 if (failure.reason == ServerAuthError.NotFound) {
-                    navigateTo(EmailInputNavigation.InputPassword(email))
+                    navigateTo(EmailInputNavigation(email, PasswordFormMode.SignIn))
                     return@launch
                 }
                 val lookupError = if (failure.reason == ServerAuthError.Network) {

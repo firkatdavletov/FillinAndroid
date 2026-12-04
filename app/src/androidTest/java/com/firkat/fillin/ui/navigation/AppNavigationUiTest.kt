@@ -9,9 +9,46 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.*
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.filter
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onChildren
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -22,7 +59,15 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.espresso.Espresso.closeSoftKeyboard
 import com.firkat.fillin.feature.appaccess.domain.AppAccess
 import com.firkat.fillin.feature.appaccess.domain.AppMode
-import com.firkat.fillin.feature.auth.domain.*
+import com.firkat.fillin.feature.auth.domain.AuthError
+import com.firkat.fillin.feature.auth.domain.AuthFailure
+import com.firkat.fillin.feature.auth.domain.AuthRepository
+import com.firkat.fillin.feature.auth.domain.AuthSession
+import com.firkat.fillin.feature.auth.domain.AuthUser
+import com.firkat.fillin.feature.auth.domain.ServerAuthError
+import com.firkat.fillin.feature.auth.domain.ServerAuthFailure
+import com.firkat.fillin.feature.auth.domain.ServerAuthRepository
+import com.firkat.fillin.feature.auth.domain.ServerUser
 import com.firkat.fillin.feature.auth.ui.GoogleSignInLauncher
 import com.firkat.fillin.feature.auth.ui.interactor.AuthAction
 import com.firkat.fillin.feature.auth.ui.interactor.AuthInteractor
@@ -55,6 +100,11 @@ import com.firkat.fillin.feature.plannedoperations.domain.repository.PlannedOper
 import com.firkat.fillin.feature.sync.data.CloudBudgetSession
 import com.firkat.fillin.ui.theme.FillinTheme
 import java.time.LocalDate
+import junit.framework.TestCase.assertEquals
+import junit.framework.TestCase.assertFalse
+import junit.framework.TestCase.assertNull
+import junit.framework.TestCase.assertSame
+import junit.framework.TestCase.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -64,7 +114,6 @@ import kotlinx.coroutines.plus
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
-import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.koin.compose.scope.UnboundKoinScope
@@ -658,6 +707,7 @@ class AppNavigationUiTest {
         compose.onNodeWithTag("email_submit").performScrollTo().performClick()
         compose.onNodeWithText("Создайте\nпароль").assertIsDisplayed()
         compose.onNodeWithText("new@example.test").assertIsDisplayed()
+        compose.onNodeWithText("Забыли пароль?").assertDoesNotExist()
         password.performTextInput("short")
         submit.assertTextEquals("Зарегистрироваться").performScrollTo().performClick()
         compose.onNodeWithText("Пароль должен содержать не менее 12 символов.").performScrollTo().assertIsDisplayed()
@@ -672,17 +722,35 @@ class AppNavigationUiTest {
         password.assert(isEmpty)
     }
 
+    @Test fun emailLookup404OpensSignInWithInactiveRecoveryButton() {
+        lookupEmail = { throw ServerAuthFailure(ServerAuthError.NotFound) }
+        show()
+        compose.onNodeWithText("Продолжить с email").performClick()
+        val email = compose.onNodeWithTag("email_input")
+        email.performTextInput("known@example.test")
+        email.performImeAction()
+        compose.waitUntil(5000) { compose.onAllNodesWithTag("password_submit").fetchSemanticsNodes().isNotEmpty() }
+
+        compose.onNodeWithTag("password_submit").assertTextEquals("Войти")
+        compose.onNodeWithText("Забыли пароль?").performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithText("Восстановление пароля").assertDoesNotExist()
+        compose.onNodeWithTag("password_submit").assertTextEquals("Войти")
+    }
+
     @Test fun registrationFormRemainsUsableAtDoubleFontScale() {
         show(fontScale = 2f)
         compose.onNodeWithText("Продолжить с email").performScrollTo().performClick()
         compose.onNodeWithTag("email_input").performScrollTo().performTextInput("new@example.test")
+        closeSoftKeyboard()
         compose.onNodeWithTag("email_submit").performScrollTo().performClick()
+        compose.waitUntil(5000) { compose.onAllNodesWithTag("password_input").fetchSemanticsNodes().isNotEmpty() }
 
         val password = compose.onNodeWithTag("password_input").performScrollTo().assertIsDisplayed()
         val submit = compose.onNodeWithTag("password_submit")
         submit.performScrollTo().assertIsDisplayed().performClick()
         compose.onNodeWithText("Введите пароль.").performScrollTo().assertIsDisplayed()
         password.performScrollTo().performTextInput("123456789012")
+        closeSoftKeyboard()
         submit.performScrollTo().assertIsDisplayed().performClick()
         compose.onNodeWithText("Введите пароль.").assertDoesNotExist()
     }
@@ -1571,8 +1639,11 @@ class AppNavigationUiTest {
         assertTrue(item.getUnclippedBoundsInRoot().bottom <= barTop)
     }
 
-    private fun assertHistoryTypeSelected(type: OperationType) {
-        val total = hasTestTag("history-total-${type.apiValue}") and hasAnyAncestor(hasTestTag("history-selected-total"))
+    private fun assertHistoryTypeSelected(
+        type: OperationType
+    ) {
+        val total =
+            hasTestTag("history-total-${type.apiValue}") and hasAnyAncestor(hasTestTag("history-selected-total"))
         compose.waitUntil(5000) { compose.onAllNodes(total).fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(total).assertIsDisplayed()
     }
