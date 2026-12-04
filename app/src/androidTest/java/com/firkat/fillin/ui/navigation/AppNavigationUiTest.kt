@@ -8,9 +8,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.core.view.ViewCompat
@@ -28,6 +30,7 @@ import com.firkat.fillin.feature.auth.ui.interactor.AuthReducer
 import com.firkat.fillin.feature.auth.ui.interactor.AuthState
 import com.firkat.fillin.feature.auth.ui.viewmodel.AuthViewModel
 import com.firkat.fillin.feature.auth.ui.viewmodel.EmailInputViewModel
+import com.firkat.fillin.feature.auth.ui.viewmodel.PasswordFormViewModel
 import com.firkat.fillin.feature.budgetconnection.BudgetConnectionDeviceTest
 import com.firkat.fillin.feature.budgetconnection.ui.BudgetConnectionViewModel
 import com.firkat.fillin.feature.budgetprofile.data.BudgetDatabaseFactory
@@ -87,7 +90,6 @@ class AppNavigationUiTest {
     private var authModelsCreated = 0
     private var profileCalls = 0
     private var lookupEmail: suspend (String) -> Boolean = { false }
-    private val emailDestinations = mutableListOf<Pair<String, String>>()
     private var signInAction: suspend () -> Unit = { env.auth.login("owner") }
     private var launcher = GoogleSignInLauncher {
         pickerCalls++
@@ -342,6 +344,7 @@ class AppNavigationUiTest {
                 module {
                     single<AppAccess> { access }
                     viewModel { EmailInputViewModel { email -> lookupEmail(email) } }
+                    viewModel { parameters -> PasswordFormViewModel(parameters.get()) }
                     viewModel {
                         authModelsCreated++
                         AuthViewModel(
@@ -497,8 +500,6 @@ class AppNavigationUiTest {
                         LaunchedEffect(launch) { launch.start() }
                         FillinNavHost(
                             launch = launch,
-                            navigateToInputPassword = { emailDestinations += "password" to it },
-                            navigateToRegistration = { emailDestinations += "registration" to it },
                             onRouteComposed = { routeComposed = true }
                         )
                     }
@@ -616,7 +617,7 @@ class AppNavigationUiTest {
         assertTrue(emailSubmit.top - emailField.bottom in 7.dp..9.dp)
     }
 
-    @Test fun emailInputValidatesAndDispatchesEachDestination() {
+    @Test fun emailInputValidatesAndOpensEachPasswordForm() {
         lookupEmail = { it == "known@example.test" }
         compose.runOnUiThread {
             compose.activity.enableEdgeToEdge()
@@ -630,20 +631,60 @@ class AppNavigationUiTest {
         input.performTextInput("bad")
         input.performImeAction()
         compose.onNodeWithText("Введите email в формате name@example.com.").performScrollTo().assertIsDisplayed()
-        compose.runOnIdle { assertTrue(emailDestinations.isEmpty()) }
+        compose.onNodeWithTag("password_input").assertDoesNotExist()
 
         input.performTextReplacement("known@example.test")
         input.performImeAction()
-        compose.runOnIdle { assertEquals(listOf("password" to "known@example.test"), emailDestinations) }
+        compose.onNodeWithText("Введите\nпароль").assertIsDisplayed()
+        compose.onNodeWithText("known@example.test").assertIsDisplayed()
+        val password = compose.onNodeWithTag("password_input")
+        val submit = compose.onNodeWithTag("password_submit")
+        val isEmpty = SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(""))
+        submit.assertTextEquals("Войти").performScrollTo().performClick()
+        compose.onNodeWithText("Введите пароль.").performScrollTo().assertIsDisplayed()
+        password.performTextInput("a")
+        password.assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password))
+        password.performImeAction()
+        password.assertIsNotFocused()
+        compose.onNodeWithText("Введите пароль.").assertDoesNotExist()
+
+        compose.onNodeWithText("Назад").performScrollTo().performClick()
+        input.assertTextEquals("known@example.test")
+        compose.onNodeWithTag("email_submit").performScrollTo().performClick()
+        password.assert(isEmpty)
+        compose.onNodeWithText("Назад").performClick()
 
         input.performTextReplacement("new@example.test")
         compose.onNodeWithTag("email_submit").performScrollTo().performClick()
-        compose.runOnIdle {
-            assertEquals(
-                listOf("password" to "known@example.test", "registration" to "new@example.test"),
-                emailDestinations
-            )
-        }
+        compose.onNodeWithText("Создайте\nпароль").assertIsDisplayed()
+        compose.onNodeWithText("new@example.test").assertIsDisplayed()
+        password.performTextInput("short")
+        submit.assertTextEquals("Зарегистрироваться").performScrollTo().performClick()
+        compose.onNodeWithText("Пароль должен содержать не менее 12 символов.").performScrollTo().assertIsDisplayed()
+        password.performTextReplacement("123456789012")
+        password.performImeAction()
+        password.assertIsNotFocused()
+        compose.onNodeWithText("Пароль должен содержать не менее 12 символов.").assertDoesNotExist()
+
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        input.assertTextEquals("new@example.test")
+        compose.onNodeWithTag("email_submit").performScrollTo().performClick()
+        password.assert(isEmpty)
+    }
+
+    @Test fun registrationFormRemainsUsableAtDoubleFontScale() {
+        show(fontScale = 2f)
+        compose.onNodeWithText("Продолжить с email").performScrollTo().performClick()
+        compose.onNodeWithTag("email_input").performScrollTo().performTextInput("new@example.test")
+        compose.onNodeWithTag("email_submit").performScrollTo().performClick()
+
+        val password = compose.onNodeWithTag("password_input").performScrollTo().assertIsDisplayed()
+        val submit = compose.onNodeWithTag("password_submit")
+        submit.performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithText("Введите пароль.").performScrollTo().assertIsDisplayed()
+        password.performScrollTo().performTextInput("123456789012")
+        submit.performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithText("Введите пароль.").assertDoesNotExist()
     }
 
     @Test fun leavingEmailCancelsLookupAndDropsItsResult() {
@@ -659,7 +700,7 @@ class AppNavigationUiTest {
         compose.onNodeWithTag("auth_screen").assertIsDisplayed()
         compose.onNodeWithText("Продолжить с email").performClick()
         compose.onNodeWithTag("email_input").assertIsEnabled()
-        compose.runOnIdle { assertTrue(emailDestinations.isEmpty()) }
+        compose.onNodeWithTag("password_input").assertDoesNotExist()
     }
 
     @Test fun pendingEmailCanReturnToLocalBudgetThroughProfile() {

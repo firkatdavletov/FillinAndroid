@@ -2,26 +2,19 @@ package com.firkat.fillin.feature.auth.ui
 
 import android.content.res.Configuration.UI_MODE_NIGHT_YES
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
@@ -31,18 +24,17 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.firkat.fillin.R
 import com.firkat.fillin.feature.auth.ui.components.AuthLayout
+import com.firkat.fillin.feature.auth.ui.components.AuthStepHeader
 import com.firkat.fillin.feature.auth.ui.viewmodel.EmailInputError
 import com.firkat.fillin.feature.auth.ui.viewmodel.EmailInputNavigation
 import com.firkat.fillin.feature.auth.ui.viewmodel.EmailInputViewModel
 import com.firkat.fillin.fmdesignsystem.FMPrimaryButton
-import com.firkat.fillin.fmdesignsystem.FMTextButton
 import com.firkat.fillin.fmdesignsystem.FMTextField
 import com.firkat.fillin.fmdesignsystem.FMTheme
 import org.koin.compose.viewmodel.koinViewModel
@@ -96,34 +88,13 @@ private fun InputEmailContent(
 ) {
     val colors = FMTheme.colors
     val dimensions = FMTheme.dimensions
-    val typography = FMTheme.typography
     val emailField = remember { BringIntoViewRequester() }
     LaunchedEffect(error) {
         if (error != null) emailField.bringIntoView()
     }
     AuthLayout(
         modifier = modifier,
-        header = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(dimensions.spaceMedium, Alignment.End),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                FMTextButton(
-                    text = stringResource(R.string.email_back),
-                    onClick = onBack,
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                )
-                Spacer(Modifier.weight(1f))
-                Text(stringResource(R.string.welcome_brand), color = colors.accent, style = typography.brand)
-            }
-        }
+        header = { AuthStepHeader(onBack) }
     ) { titleStyle ->
         Spacer(Modifier.height(dimensions.spaceExtraLarge))
         Spacer(Modifier.weight(1f))

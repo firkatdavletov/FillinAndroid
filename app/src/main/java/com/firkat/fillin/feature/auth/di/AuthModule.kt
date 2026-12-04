@@ -21,6 +21,7 @@ import com.firkat.fillin.feature.auth.ui.interactor.AuthReducer
 import com.firkat.fillin.feature.auth.ui.interactor.AuthState
 import com.firkat.fillin.feature.auth.ui.viewmodel.AuthViewModel
 import com.firkat.fillin.feature.auth.ui.viewmodel.EmailInputViewModel
+import com.firkat.fillin.feature.auth.ui.viewmodel.PasswordFormViewModel
 import com.google.firebase.auth.FirebaseAuth
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineDispatcher
@@ -73,6 +74,7 @@ val authModule = module {
         RetrofitEmailLookupRepository(get<AuthRetrofit>().retrofit?.create(EmailLookupApi::class.java))
     }
     viewModel { EmailInputViewModel(get()) }
+    viewModel { parameters -> PasswordFormViewModel(parameters.get()) }
     single<GoogleSignInLauncher> { CredentialManagerGoogleSignInLauncher(get()) }
     single<CoroutineDispatcher>(named("authIo")) { Dispatchers.IO }
     factory { AuthReducer() }

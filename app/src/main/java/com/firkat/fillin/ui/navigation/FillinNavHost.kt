@@ -52,6 +52,8 @@ import com.firkat.fillin.feature.auth.domain.AuthSession
 import com.firkat.fillin.feature.auth.domain.userOrNull
 import com.firkat.fillin.feature.auth.ui.AuthScreen
 import com.firkat.fillin.feature.auth.ui.InputEmailScreen
+import com.firkat.fillin.feature.auth.ui.InputPasswordScreen
+import com.firkat.fillin.feature.auth.ui.RegistrationScreen
 import com.firkat.fillin.feature.auth.ui.components.messageRes
 import com.firkat.fillin.feature.auth.ui.interactor.AuthAction
 import com.firkat.fillin.feature.auth.ui.interactor.EmailPage
@@ -97,6 +99,12 @@ private data object AuthWelcome : NavKey
 @Serializable
 private data object AuthInputEmail : NavKey
 
+@Serializable
+private data class AuthInputPassword(val email: String) : NavKey
+
+@Serializable
+private data class AuthRegistration(val email: String) : NavKey
+
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
 fun FillinNavHost(
@@ -114,8 +122,6 @@ fun FillinNavHost(
             viewModelStoreOwner = checkNotNull(LocalActivity.current as? ComponentActivity)
         ),
     budgets: ActiveBudgetManager = koinInject(),
-    navigateToInputPassword: (String) -> Unit = {},
-    navigateToRegistration: (String) -> Unit = {},
     onRouteComposed: () -> Unit = {}
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -559,9 +565,12 @@ fun FillinNavHost(
             }
             entry<AppRoute.Auth> {
                 val authStack = rememberNavBackStack(AuthWelcome)
+                val popAuthStep: () -> Unit = {
+                    if (authStack.size > 1) authStack.removeAt(authStack.lastIndex)
+                }
                 NavDisplay(
                     backStack = authStack,
-                    onBack = { if (authStack.lastOrNull() == AuthInputEmail) authStack.removeAt(authStack.lastIndex) },
+                    onBack = popAuthStep,
                     entryDecorators = listOf(
                         rememberSaveableStateHolderNavEntryDecorator(),
                         rememberViewModelStoreNavEntryDecorator()
@@ -580,12 +589,22 @@ fun FillinNavHost(
                         entry(AuthInputEmail) {
                             InputEmailScreen(
                                 navigateToInputPassword = { email ->
-                                    if (authStack.lastOrNull() == AuthInputEmail) navigateToInputPassword(email)
+                                    if (authStack.lastOrNull() == AuthInputEmail) {
+                                        authStack.add(AuthInputPassword(email))
+                                    }
                                 },
                                 navigateToRegistration = { email ->
-                                    if (authStack.lastOrNull() == AuthInputEmail) navigateToRegistration(email)
+                                    if (authStack.lastOrNull() == AuthInputEmail) {
+                                        authStack.add(AuthRegistration(email))
+                                    }
                                 }
                             )
+                        }
+                        entry<AuthInputPassword> { route ->
+                            InputPasswordScreen(email = route.email, onBack = popAuthStep)
+                        }
+                        entry<AuthRegistration> { route ->
+                            RegistrationScreen(email = route.email, onBack = popAuthStep)
                         }
                     }
                 )
