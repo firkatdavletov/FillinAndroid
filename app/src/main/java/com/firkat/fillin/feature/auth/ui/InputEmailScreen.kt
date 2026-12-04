@@ -2,28 +2,16 @@ package com.firkat.fillin.feature.auth.ui
 
 import android.content.res.Configuration.UI_MODE_NIGHT_YES
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
@@ -49,6 +37,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.firkat.fillin.R
+import com.firkat.fillin.feature.auth.ui.components.AuthLayout
 import com.firkat.fillin.feature.auth.ui.viewmodel.EmailInputError
 import com.firkat.fillin.feature.auth.ui.viewmodel.EmailInputNavigation
 import com.firkat.fillin.feature.auth.ui.viewmodel.EmailInputViewModel
@@ -112,25 +101,9 @@ private fun InputEmailContent(
     LaunchedEffect(error) {
         if (error != null) emailField.bringIntoView()
     }
-    BoxWithConstraints(
-        modifier = modifier.fillMaxSize()
-            .background(colors.background)
-            .windowInsetsPadding(WindowInsets.safeDrawing),
-        contentAlignment = Alignment.Center
-    ) {
-        val contentHeight = minOf(maxHeight, 780.dp)
-        val titleStyle = typography.displayTitle(maxWidth)
-        val verticalPadding = (maxHeight * 0.06f).coerceIn(dimensions.spaceLarge, dimensions.spaceLarge * 2)
-        Column(
-            modifier = Modifier
-                .padding(horizontal = dimensions.spaceLarge)
-                .widthIn(max = 420.dp)
-                .fillMaxWidth()
-                .heightIn(max = contentHeight)
-                .verticalScroll(rememberScrollState())
-                .heightIn(min = contentHeight)
-                .padding(vertical = verticalPadding)
-        ) {
+    AuthLayout(
+        modifier = modifier,
+        header = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(dimensions.spaceMedium, Alignment.End),
@@ -150,38 +123,39 @@ private fun InputEmailContent(
                 Spacer(Modifier.weight(1f))
                 Text(stringResource(R.string.welcome_brand), color = colors.accent, style = typography.brand)
             }
-            Spacer(Modifier.height(dimensions.spaceExtraLarge))
-            Spacer(Modifier.weight(1f))
-            Text(
-                text = stringResource(R.string.email_input_title),
-                style = titleStyle,
-                color = colors.text,
-                modifier = Modifier.semantics { heading() }
-            )
-            Spacer(Modifier.height(dimensions.spaceExtraLarge))
-            FMTextField(
-                value = email,
-                onValueChange = onEmailChange,
-                label = stringResource(R.string.email_input_label),
-                placeholder = stringResource(R.string.email_input_example),
-                modifier = Modifier.bringIntoViewRequester(emailField),
-                inputModifier = Modifier.testTag("email_input"),
-                enabled = !checking,
-                error = error?.let { stringResource(it.messageRes) },
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Email, autoCorrectEnabled = false, imeAction = ImeAction.Done
-                ),
-                keyboardActions = KeyboardActions(onDone = { onContinue() })
-            )
-            Spacer(Modifier.height(dimensions.spaceSmall))
-            FMPrimaryButton(
-                text = stringResource(R.string.email_continue),
-                onClick = onContinue,
-                modifier = Modifier.fillMaxWidth().testTag("email_submit"),
-                isLoading = checking
-            )
-            Spacer(Modifier.weight(1f))
         }
+    ) { titleStyle ->
+        Spacer(Modifier.height(dimensions.spaceExtraLarge))
+        Spacer(Modifier.weight(1f))
+        Text(
+            text = stringResource(R.string.email_input_title),
+            style = titleStyle,
+            color = colors.text,
+            modifier = Modifier.semantics { heading() }
+        )
+        Spacer(Modifier.height(dimensions.spaceExtraLarge))
+        FMTextField(
+            value = email,
+            onValueChange = onEmailChange,
+            label = stringResource(R.string.email_input_label),
+            placeholder = stringResource(R.string.email_input_example),
+            modifier = Modifier.bringIntoViewRequester(emailField),
+            inputModifier = Modifier.testTag("email_input"),
+            enabled = !checking,
+            error = error?.let { stringResource(it.messageRes) },
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Email, autoCorrectEnabled = false, imeAction = ImeAction.Done
+            ),
+            keyboardActions = KeyboardActions(onDone = { onContinue() })
+        )
+        Spacer(Modifier.height(dimensions.spaceSmall))
+        FMPrimaryButton(
+            text = stringResource(R.string.email_continue),
+            onClick = onContinue,
+            modifier = Modifier.fillMaxWidth().testTag("email_submit"),
+            isLoading = checking
+        )
+        Spacer(Modifier.weight(1f))
     }
 }
 

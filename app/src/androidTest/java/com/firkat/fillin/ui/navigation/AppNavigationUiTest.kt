@@ -593,6 +593,29 @@ class AppNavigationUiTest {
         compose.onNodeWithTag("auth_screen").assertIsDisplayed()
     }
 
+    @Test fun authAndEmailHeadersAreNearTopWithOriginalFormSpacing() {
+        show()
+        val screen = compose.onNodeWithTag("auth_screen").getUnclippedBoundsInRoot()
+        val screenCenter = (screen.top + screen.bottom) / 2
+        val brand = compose.onNodeWithText("Firkat Labs")
+        val welcomeTitle = compose.onNodeWithText("Firk Money").getUnclippedBoundsInRoot()
+        val welcomeSubtitle = compose.onNodeWithText("Управление финансами").getUnclippedBoundsInRoot()
+        val guest = compose.onNodeWithText("Продолжить без авторизации").getUnclippedBoundsInRoot()
+
+        assertTrue(brand.getUnclippedBoundsInRoot().top - screen.top <= 44.dp)
+        assertTrue(screen.bottom - guest.bottom >= 24.dp)
+        assertTrue((welcomeTitle.top + welcomeSubtitle.bottom) / 2 < screenCenter - 24.dp)
+
+        compose.onNodeWithText("Продолжить с email").performClick()
+        val emailTitle = compose.onNodeWithText("Вход по\nemail").getUnclippedBoundsInRoot()
+        val emailField = compose.onNodeWithTag("email_input").getUnclippedBoundsInRoot()
+        val emailSubmit = compose.onNodeWithTag("email_submit").getUnclippedBoundsInRoot()
+
+        assertTrue(brand.getUnclippedBoundsInRoot().top - screen.top <= 64.dp)
+        assertTrue(emailTitle.bottom < emailField.top)
+        assertTrue(emailSubmit.top - emailField.bottom in 7.dp..9.dp)
+    }
+
     @Test fun emailInputValidatesAndDispatchesEachDestination() {
         lookupEmail = { it == "known@example.test" }
         compose.runOnUiThread {

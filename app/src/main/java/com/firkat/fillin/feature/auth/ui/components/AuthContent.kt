@@ -1,22 +1,26 @@
 package com.firkat.fillin.feature.auth.ui.components
 
 import android.content.res.Configuration.UI_MODE_NIGHT_YES
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import com.firkat.fillin.R
 import com.firkat.fillin.feature.auth.ui.interactor.AuthButton
 import com.firkat.fillin.fmdesignsystem.FMSnackbar
 import com.firkat.fillin.fmdesignsystem.FMSnackbarType
 import com.firkat.fillin.fmdesignsystem.FMTheme
-import com.firkat.fillin.ui.component.FirkMoneyWelcomeLayout
 
 @Composable
 internal fun AuthContent(
@@ -27,7 +31,35 @@ internal fun AuthContent(
     googleEnabled: Boolean = true
 ) {
     FMTheme {
-        FirkMoneyWelcomeLayout(modifier = modifier) {
+        val colors = FMTheme.colors
+        val typography = FMTheme.typography
+        AuthLayout(
+            modifier = modifier,
+            verticalArrangement = Arrangement.SpaceBetween,
+            header = {
+                Text(
+                    text = stringResource(R.string.welcome_brand),
+                    style = typography.brand,
+                    color = colors.accent
+                )
+            }
+        ) { titleStyle ->
+            Column(
+                modifier = Modifier.padding(vertical = FMTheme.dimensions.spaceExtraLarge),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.welcome_title),
+                    style = titleStyle,
+                    color = colors.text,
+                    modifier = Modifier.semantics { heading() }
+                )
+                Text(
+                    text = stringResource(R.string.welcome_subtitle),
+                    style = typography.subtitle,
+                    color = colors.textMuted
+                )
+            }
             Column {
                 SnackbarHost(hostState = snackbarHostState) { data ->
                     FMSnackbar(
