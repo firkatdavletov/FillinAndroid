@@ -74,7 +74,7 @@ val authModule = module {
         RetrofitEmailLookupRepository(get<AuthRetrofit>().retrofit?.create(EmailLookupApi::class.java))
     }
     viewModel { EmailInputViewModel(get()) }
-    viewModel { parameters -> PasswordFormViewModel(parameters.get()) }
+    viewModel { parameters -> PasswordFormViewModel(parameters.get(), parameters.get(), get()) }
     single<GoogleSignInLauncher> { CredentialManagerGoogleSignInLauncher(get()) }
     single<CoroutineDispatcher>(named("authIo")) { Dispatchers.IO }
     factory { AuthReducer() }

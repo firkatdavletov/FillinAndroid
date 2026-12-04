@@ -45,7 +45,7 @@ internal fun PasswordFormScreen(
     mode: PasswordFormMode,
     onBack: () -> Unit
 ) {
-    val viewModel: PasswordFormViewModel = koinViewModel(key = mode.name) { parametersOf(mode) }
+    val viewModel: PasswordFormViewModel = koinViewModel(key = mode.name) { parametersOf(mode, email) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current

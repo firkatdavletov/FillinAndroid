@@ -149,6 +149,15 @@ class AppNavigationUiTest {
             idToken: String
         ) = signInAction()
         override suspend fun reloadUser() {}
+        override suspend fun register(
+            email: String,
+            password: String
+        ) {
+            env.auth.session.value = AuthSession.EmailVerificationRequired(
+                AuthUser("new-user", null, email, setOf("password"), false)
+            )
+        }
+        override suspend fun sendVerification() {}
     }
     private lateinit var navigation: AppNavigationViewModel
     private lateinit var authModel: AuthViewModel
@@ -393,7 +402,7 @@ class AppNavigationUiTest {
                 module {
                     single<AppAccess> { access }
                     viewModel { EmailInputViewModel { email -> lookupEmail(email) } }
-                    viewModel { parameters -> PasswordFormViewModel(parameters.get()) }
+                    viewModel { parameters -> PasswordFormViewModel(parameters.get(), parameters.get(), auth) }
                     viewModel {
                         authModelsCreated++
                         AuthViewModel(
