@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -24,7 +25,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.firkat.fillin.R
 import com.firkat.fillin.feature.auth.ui.components.AuthLayout
 import com.firkat.fillin.feature.auth.ui.components.AuthStepHeader
@@ -43,12 +47,21 @@ import org.koin.core.parameter.parametersOf
 internal fun PasswordFormScreen(
     email: String,
     mode: PasswordFormMode,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onVerificationEmailSent: () -> Unit
 ) {
     val viewModel: PasswordFormViewModel = koinViewModel(key = mode.name) { parametersOf(mode, email) }
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val lifecycleOwner = LocalLifecycleOwner.current
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    val openConfirmation by rememberUpdatedState(onVerificationEmailSent)
+
+    LaunchedEffect(viewModel, lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            viewModel.emailConfirmation.collect { openConfirmation() }
+        }
+    }
 
     FMTheme {
         PasswordFormContent(

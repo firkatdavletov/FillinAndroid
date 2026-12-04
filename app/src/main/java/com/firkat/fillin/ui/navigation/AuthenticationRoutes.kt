@@ -17,3 +17,6 @@ internal data class AuthInputPassword(val email: String, val mode: PasswordFormM
 // Retained for previously saved authentication back stacks.
 @Serializable
 internal data class AuthRegistration(val email: String) : NavKey
+
+@Serializable
+internal data class AuthEmailConfirmation(val email: String) : NavKey

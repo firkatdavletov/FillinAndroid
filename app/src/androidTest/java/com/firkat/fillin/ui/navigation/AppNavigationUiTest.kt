@@ -74,6 +74,7 @@ import com.firkat.fillin.feature.auth.ui.interactor.AuthInteractor
 import com.firkat.fillin.feature.auth.ui.interactor.AuthReducer
 import com.firkat.fillin.feature.auth.ui.interactor.AuthState
 import com.firkat.fillin.feature.auth.ui.viewmodel.AuthViewModel
+import com.firkat.fillin.feature.auth.ui.viewmodel.EmailConfirmationViewModel
 import com.firkat.fillin.feature.auth.ui.viewmodel.EmailInputViewModel
 import com.firkat.fillin.feature.auth.ui.viewmodel.PasswordFormViewModel
 import com.firkat.fillin.feature.budgetconnection.BudgetConnectionDeviceTest
@@ -140,6 +141,7 @@ class AppNavigationUiTest {
     private var profileCalls = 0
     private var lookupEmail: suspend (String) -> Boolean = { false }
     private var signInAction: suspend () -> Unit = { env.auth.login("owner") }
+    private var sendVerificationAction: suspend () -> Unit = {}
     private var launcher = GoogleSignInLauncher {
         pickerCalls++
         "synthetic-credential"
@@ -157,7 +159,7 @@ class AppNavigationUiTest {
                 AuthUser("new-user", null, email, setOf("password"), false)
             )
         }
-        override suspend fun sendVerification() {}
+        override suspend fun sendVerification() = sendVerificationAction()
     }
     private lateinit var navigation: AppNavigationViewModel
     private lateinit var authModel: AuthViewModel
@@ -403,6 +405,7 @@ class AppNavigationUiTest {
                     single<AppAccess> { access }
                     viewModel { EmailInputViewModel { email -> lookupEmail(email) } }
                     viewModel { parameters -> PasswordFormViewModel(parameters.get(), parameters.get(), auth) }
+                    viewModel { EmailConfirmationViewModel() }
                     viewModel {
                         authModelsCreated++
                         AuthViewModel(
@@ -735,6 +738,14 @@ class AppNavigationUiTest {
         compose.onNodeWithText("Пароль должен содержать не менее 12 символов.").performScrollTo().assertIsDisplayed()
         password.performTextReplacement("123456789012")
         password.performImeAction()
+        compose.onNodeWithText("Проверьте\nпочту").assertIsDisplayed()
+        compose.onNodeWithText("Откройте письмо для new@example.test, перейдите по ссылке и вернитесь сюда.")
+            .assertIsDisplayed()
+        compose.onNodeWithText("Я подтвердил(а) email").assertIsDisplayed()
+        compose.onNodeWithText("Отправить письмо повторно").assertIsDisplayed()
+        compose.onNodeWithText("Продолжить без авторизации").assertIsDisplayed()
+        compose.onNodeWithText("Назад").performClick()
+        compose.onNodeWithText("Создайте\nпароль").assertIsDisplayed()
         password.assertIsNotFocused()
         compose.onNodeWithText("Пароль должен содержать не менее 12 символов.").assertDoesNotExist()
 
@@ -775,6 +786,31 @@ class AppNavigationUiTest {
         closeSoftKeyboard()
         submit.performScrollTo().assertIsDisplayed().performClick()
         compose.onNodeWithText("Введите пароль.").assertDoesNotExist()
+        compose.onNodeWithText("Отправить письмо повторно").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun verificationScreenOpensOnlyAfterTheEmailIsSent() {
+        val firstRequest = CompletableDeferred<Unit>()
+        sendVerificationAction = { firstRequest.await() }
+        val restoration = StateRestorationTester(compose)
+        show(restoration = restoration)
+        compose.onNodeWithText("Продолжить с email").performClick()
+        compose.onNodeWithTag("email_input").performTextInput("new@example.test")
+        compose.onNodeWithTag("email_submit").performScrollTo().performClick()
+        compose.onNodeWithTag("password_input").performTextInput("123456789012")
+        val submit = compose.onNodeWithTag("password_submit")
+        submit.performScrollTo().performClick()
+
+        val confirmation = compose.onNodeWithText("Проверьте\nпочту")
+        confirmation.assertDoesNotExist()
+        compose.runOnIdle { firstRequest.completeExceptionally(AuthFailure(AuthError.Network)) }
+        confirmation.assertDoesNotExist()
+
+        compose.runOnIdle { sendVerificationAction = {} }
+        submit.performClick()
+        confirmation.assertIsDisplayed()
+        restoration.emulateSavedInstanceStateRestore()
+        confirmation.assertIsDisplayed()
     }
 
     @Test fun leavingEmailCancelsLookupAndDropsItsResult() {

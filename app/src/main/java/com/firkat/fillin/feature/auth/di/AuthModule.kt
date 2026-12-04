@@ -20,6 +20,7 @@ import com.firkat.fillin.feature.auth.ui.interactor.AuthInteractor
 import com.firkat.fillin.feature.auth.ui.interactor.AuthReducer
 import com.firkat.fillin.feature.auth.ui.interactor.AuthState
 import com.firkat.fillin.feature.auth.ui.viewmodel.AuthViewModel
+import com.firkat.fillin.feature.auth.ui.viewmodel.EmailConfirmationViewModel
 import com.firkat.fillin.feature.auth.ui.viewmodel.EmailInputViewModel
 import com.firkat.fillin.feature.auth.ui.viewmodel.PasswordFormViewModel
 import com.google.firebase.auth.FirebaseAuth
@@ -75,6 +76,7 @@ val authModule = module {
     }
     viewModel { EmailInputViewModel(get()) }
     viewModel { parameters -> PasswordFormViewModel(parameters.get(), parameters.get(), get()) }
+    viewModel { EmailConfirmationViewModel() }
     single<GoogleSignInLauncher> { CredentialManagerGoogleSignInLauncher(get()) }
     single<CoroutineDispatcher>(named("authIo")) { Dispatchers.IO }
     factory { AuthReducer() }

@@ -33,6 +33,10 @@
     <string name="email_address">Email</string>
     <string name="email_password">Пароль</string>
     <string name="email_confirmation">Повтор пароля</string>
+    <string name="email_confirmation_title">Проверьте\nпочту</string>
+    <string name="email_confirmation_instructions">Откройте письмо для &lt;b&gt;%1$s&lt;/b&gt;, перейдите по ссылке и вернитесь сюда.</string>
+    <string name="email_confirmation_check">Я подтвердил(а) email</string>
+    <string name="email_confirmation_resend">Отправить письмо повторно</string>
     <string name="email_password_policy">Не менее 12 символов. Повтор пароля должен совпадать.</string>
     <string name="email_continue">Продолжить</string>
     <string name="email_forgot">Забыли пароль?</string>

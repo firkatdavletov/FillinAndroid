@@ -8,6 +8,7 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.firkat.fillin.feature.auth.ui.viewmodel.PasswordFormMode
+import com.firkat.fillin.ui.navigation.AuthEmailConfirmation
 import com.firkat.fillin.ui.navigation.AuthInputEmail
 import com.firkat.fillin.ui.navigation.AuthInputPassword
 import com.firkat.fillin.ui.navigation.AuthRegistration
@@ -54,12 +55,28 @@ internal fun AuthenticationFlow(
                 )
             }
             entry<AuthInputPassword> { route ->
-                PasswordFormScreen(email = route.email, mode = route.mode, onBack = popAuthStep)
+                PasswordFormScreen(
+                    email = route.email,
+                    mode = route.mode,
+                    onBack = popAuthStep,
+                    onVerificationEmailSent = {
+                        if (backStack.lastOrNull() == route) backStack.add(AuthEmailConfirmation(route.email))
+                    }
+                )
             }
             entry<AuthRegistration> { route ->
                 PasswordFormScreen(
                     email = route.email,
                     mode = PasswordFormMode.Registration,
+                    onBack = popAuthStep,
+                    onVerificationEmailSent = {
+                        if (backStack.lastOrNull() == route) backStack.add(AuthEmailConfirmation(route.email))
+                    }
+                )
+            }
+            entry<AuthEmailConfirmation> { route ->
+                EmailConfirmationScreen(
+                    email = route.email,
                     onBack = popAuthStep
                 )
             }

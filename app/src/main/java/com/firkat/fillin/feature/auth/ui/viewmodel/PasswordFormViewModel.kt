@@ -6,8 +6,10 @@ import com.firkat.fillin.feature.auth.domain.AuthError
 import com.firkat.fillin.feature.auth.domain.AuthFailure
 import com.firkat.fillin.feature.auth.domain.AuthRepository
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -35,6 +37,8 @@ internal class PasswordFormViewModel(
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(PasswordFormState())
     val state = mutableState.asStateFlow()
+    private val emailConfirmationChannel = Channel<Unit>(Channel.BUFFERED)
+    val emailConfirmation = emailConfirmationChannel.receiveAsFlow()
 
     fun onPasswordChanged(
         password: String
@@ -78,6 +82,7 @@ internal class PasswordFormViewModel(
                 }
                 repository.sendVerification()
                 mutableState.update { it.copy(registrationStep = RegistrationStep.EmailSent) }
+                emailConfirmationChannel.send(Unit)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
