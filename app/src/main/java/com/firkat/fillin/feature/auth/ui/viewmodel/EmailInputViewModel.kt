@@ -62,10 +62,12 @@ internal class EmailInputViewModel(private val repository: EmailLookupRepository
                 } else {
                     EmailInputNavigation.Registration(email)
                 }
-                // During recreation, wait for the new collector before emitting this result.
-                mutableNavigation.subscriptionCount.first { it > 0 }
-                mutableNavigation.emit(destination)
+                navigateTo(destination)
             } catch (failure: ServerAuthFailure) {
+                if (failure.reason == ServerAuthError.NotFound) {
+                    navigateTo(EmailInputNavigation.InputPassword(email))
+                    return@launch
+                }
                 val lookupError = if (failure.reason == ServerAuthError.Network) {
                     EmailInputError.Network
                 } else {
@@ -76,5 +78,11 @@ internal class EmailInputViewModel(private val repository: EmailLookupRepository
                 mutableState.update { it.copy(checking = false) }
             }
         }
+    }
+
+    private suspend fun navigateTo(destination: EmailInputNavigation) {
+        // During recreation, wait for the new collector before emitting this result.
+        mutableNavigation.subscriptionCount.first { it > 0 }
+        mutableNavigation.emit(destination)
     }
 }

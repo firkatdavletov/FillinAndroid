@@ -2,7 +2,16 @@ package com.firkat.fillin.feature.auth.domain
 
 data class ServerUser(val id: String, val firebaseUid: String, val displayName: String?, val email: String?)
 
-enum class ServerAuthError { EmailNotVerified, AccessDenied, NotConfigured, Network, Unavailable, Unauthorized, SessionChanged }
+enum class ServerAuthError {
+    EmailNotVerified,
+    AccessDenied,
+    NotConfigured,
+    Network,
+    Unavailable,
+    Unauthorized,
+    SessionChanged,
+    NotFound
+}
 
 class ServerAuthFailure(val reason: ServerAuthError) : Exception()
 

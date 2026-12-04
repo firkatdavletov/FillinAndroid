@@ -24,6 +24,11 @@ class EmailLookupRepositoryTest {
         assertFalse(repository(200, """{"exists":false}""").exists(EMAIL))
     }
 
+    @Test fun `lookup reports HTTP 404 separately`() = runBlocking {
+        val failure = runCatching { repository(404, "{}").exists(EMAIL) }.exceptionOrNull()
+        assertEquals(ServerAuthError.NotFound, (failure as ServerAuthFailure).reason)
+    }
+
     @Test fun `outages and incomplete replies cannot be mistaken for a missing account`() = runBlocking {
         for ((code, json) in listOf(503 to """{"exists":false}""", 200 to "{}")) {
             val failure = runCatching { repository(code, json).exists(EMAIL) }.exceptionOrNull()

@@ -78,6 +78,22 @@ class EmailInputViewModelTest {
         assertEquals(1, events.size)
     }
 
+    @Test fun `not found opens password entry without showing an error`() = runTest {
+        val model = EmailInputViewModel { throw ServerAuthFailure(ServerAuthError.NotFound) }
+        models.put("email", model)
+
+        model.onEmailChanged("  user@example.test  ")
+        model.onContinue()
+        runCurrent()
+
+        val events = mutableListOf<EmailInputNavigation>()
+        backgroundScope.launch { model.navigation.collect { events += it } }
+        runCurrent()
+        assertEquals(listOf(EmailInputNavigation.InputPassword("user@example.test")), events)
+        assertNull(model.state.value.error)
+        assertFalse(model.state.value.checking)
+    }
+
     @Test fun `network failure retains address and retry can return registration`() = runTest {
         var calls = 0
         val model = EmailInputViewModel {
