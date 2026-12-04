@@ -62,7 +62,7 @@ internal class EmailInputViewModel(private val repository: EmailLookupRepository
                 navigateTo(EmailInputNavigation(email, mode))
             } catch (failure: ServerAuthFailure) {
                 if (failure.reason == ServerAuthError.NotFound) {
-                    navigateTo(EmailInputNavigation(email, PasswordFormMode.SignIn))
+                    navigateTo(EmailInputNavigation(email, PasswordFormMode.Registration))
                     return@launch
                 }
                 val lookupError = if (failure.reason == ServerAuthError.Network) {
@@ -77,7 +77,9 @@ internal class EmailInputViewModel(private val repository: EmailLookupRepository
         }
     }
 
-    private suspend fun navigateTo(destination: EmailInputNavigation) {
+    private suspend fun navigateTo(
+        destination: EmailInputNavigation
+    ) {
         // During recreation, wait for the new collector before emitting this result.
         mutableNavigation.subscriptionCount.first { it > 0 }
         mutableNavigation.emit(destination)

@@ -38,11 +38,9 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavMetadataKey
-import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.get
 import androidx.navigation3.runtime.metadata
-import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.runtime.result.LocalResultEventBus
 import androidx.navigation3.runtime.result.rememberResultEventBusNavEntryDecorator
@@ -50,10 +48,8 @@ import androidx.navigation3.ui.NavDisplay
 import com.firkat.fillin.R
 import com.firkat.fillin.feature.auth.domain.AuthSession
 import com.firkat.fillin.feature.auth.domain.userOrNull
-import com.firkat.fillin.feature.auth.ui.AuthScreen
-import com.firkat.fillin.feature.auth.ui.InputEmailScreen
-import com.firkat.fillin.feature.auth.ui.PasswordFormScreen
-import com.firkat.fillin.feature.auth.ui.viewmodel.PasswordFormMode
+import com.firkat.fillin.feature.auth.ui.AccountMethodsScreen
+import com.firkat.fillin.feature.auth.ui.AuthenticationFlow
 import com.firkat.fillin.feature.auth.ui.components.messageRes
 import com.firkat.fillin.feature.auth.ui.interactor.AuthAction
 import com.firkat.fillin.feature.auth.ui.interactor.EmailPage
@@ -87,27 +83,10 @@ import com.firkat.fillin.ui.component.SnackbarType
 import com.firkat.fillin.ui.component.showSaldomiSnackbar
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.serialization.Serializable
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
 private object SetupPageKey : NavMetadataKey<SetupPage>
-
-@Serializable
-private data object AuthWelcome : NavKey
-
-@Serializable
-private data object AuthInputEmail : NavKey
-
-@Serializable
-private data class AuthInputPassword(
-    val email: String,
-    val mode: PasswordFormMode = PasswordFormMode.SignIn
-) : NavKey
-
-// Retained for previously saved authentication back stacks.
-@Serializable
-private data class AuthRegistration(val email: String) : NavKey
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
@@ -560,56 +539,12 @@ fun FillinNavHost(
                 }
             }
             entry<AppRoute.AccountMethods> {
-                AuthScreen(
-                    onContinueAsGuest = navigation::back,
-                    onContinueWithAccount = navigation::back,
-                    methods = true,
-                    onBack = navigation::back
-                )
+                AccountMethodsScreen(onBack = navigation::back)
             }
             entry<AppRoute.Auth> {
-                val authStack = rememberNavBackStack(AuthWelcome)
-                val popAuthStep: () -> Unit = {
-                    if (authStack.size > 1) authStack.removeAt(authStack.lastIndex)
-                }
-                NavDisplay(
-                    backStack = authStack,
-                    onBack = popAuthStep,
-                    entryDecorators = listOf(
-                        rememberSaveableStateHolderNavEntryDecorator(),
-                        rememberViewModelStoreNavEntryDecorator()
-                    ),
-                    transitionSpec = { slideNavigation(SlideDirection.Start) },
-                    popTransitionSpec = { slideNavigation(SlideDirection.End) },
-                    predictivePopTransitionSpec = { slideNavigation(SlideDirection.End) },
-                    entryProvider = entryProvider {
-                        entry(AuthWelcome) {
-                            AuthScreen(
-                                onContinueAsGuest = navigation::continueAsGuest,
-                                onContinueWithAccount = navigation::continueWithAccount,
-                                onEmailClick = { if (authStack.lastOrNull() == AuthWelcome) authStack.add(AuthInputEmail) }
-                            )
-                        }
-                        entry(AuthInputEmail) {
-                            InputEmailScreen(
-                                navigateToPassword = { email, mode ->
-                                    if (authStack.lastOrNull() == AuthInputEmail) {
-                                        authStack.add(AuthInputPassword(email, mode))
-                                    }
-                                }
-                            )
-                        }
-                        entry<AuthInputPassword> { route ->
-                            PasswordFormScreen(email = route.email, mode = route.mode, onBack = popAuthStep)
-                        }
-                        entry<AuthRegistration> { route ->
-                            PasswordFormScreen(
-                                email = route.email,
-                                mode = PasswordFormMode.Registration,
-                                onBack = popAuthStep
-                            )
-                        }
-                    }
+                AuthenticationFlow(
+                    onContinueAsGuest = navigation::continueAsGuest,
+                    onContinueWithAccount = navigation::continueWithAccount
                 )
             }
             entry<AppRoute.BudgetSetup>(metadata = metadata { put(SetupPageKey, SetupPage.Create) }) { route ->

@@ -57,6 +57,18 @@ import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
+internal fun AccountMethodsScreen(
+    onBack: () -> Unit
+) {
+    AuthScreen(
+        onContinueAsGuest = onBack,
+        onContinueWithAccount = onBack,
+        methods = true,
+        onBack = onBack
+    )
+}
+
+@Composable
 fun AuthScreen(
     onContinueAsGuest: () -> Unit,
     onContinueWithAccount: () -> Unit,

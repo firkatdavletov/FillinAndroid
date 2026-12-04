@@ -590,6 +590,19 @@ class AppNavigationUiTest {
         assertEquals(listOf(AppRoute.Main, AppRoute.Profile), navigation.backStack)
     }
 
+    @Test fun accountMethodsBackReturnsToProfile() {
+        env.auth.login("owner")
+        show(createdBudget = true)
+        compose.onNodeWithContentDescription("Profile").performClick()
+        compose.onNodeWithText("Способы входа").performScrollTo().performClick()
+        compose.onNodeWithTag("method_google").assertIsDisplayed()
+
+        compose.onNodeWithText("Назад").performClick()
+
+        compose.onNodeWithTag("profile_screen").assertIsDisplayed()
+        assertEquals(listOf(AppRoute.Main, AppRoute.Profile), navigation.backStack)
+    }
+
     @Test fun localLaunchOpensMainWhileFirebaseRestores() {
         env.auth.session.value = AuthSession.Loading
         show(createdBudget = true)
@@ -948,6 +961,23 @@ class AppNavigationUiTest {
         compose.runOnIdle { navigation.back() }
         compose.onNodeWithTag("profile_screen").assertIsDisplayed()
         assertEquals(0, pickerCalls)
+    }
+
+    @Test fun registrationPasswordStepSurvivesSavedStateRestoration() {
+        val email = "new@example.test"
+        val restoration = StateRestorationTester(compose)
+        show(restoration = restoration)
+        compose.onNodeWithText("Продолжить с email").performClick()
+        compose.onNodeWithTag("email_input").performTextInput(email)
+        compose.onNodeWithTag("email_submit").performScrollTo().performClick()
+        compose.onNodeWithText("Создайте\nпароль").assertIsDisplayed()
+
+        restoration.emulateSavedInstanceStateRestore()
+
+        compose.onNodeWithText("Создайте\nпароль").assertIsDisplayed()
+        compose.onNodeWithText(email).assertIsDisplayed()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithTag("email_input").assertIsDisplayed()
     }
 
     @Test fun coldLaunchOffersAuthAndGuestCanCreateBudget() {

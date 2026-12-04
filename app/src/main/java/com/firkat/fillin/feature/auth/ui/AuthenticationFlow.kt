@@ -1,0 +1,68 @@
+package com.firkat.fillin.feature.auth.ui
+
+import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection
+import androidx.compose.runtime.Composable
+import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.ui.NavDisplay
+import com.firkat.fillin.feature.auth.ui.viewmodel.PasswordFormMode
+import com.firkat.fillin.ui.navigation.AuthInputEmail
+import com.firkat.fillin.ui.navigation.AuthInputPassword
+import com.firkat.fillin.ui.navigation.AuthRegistration
+import com.firkat.fillin.ui.navigation.AuthWelcome
+import com.firkat.fillin.ui.navigation.slideNavigation
+
+@Composable
+internal fun AuthenticationFlow(
+    onContinueAsGuest: () -> Unit,
+    onContinueWithAccount: () -> Unit
+) {
+    val backStack = rememberNavBackStack(AuthWelcome)
+    val popAuthStep: () -> Unit = {
+        if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+    }
+
+    NavDisplay(
+        backStack = backStack,
+        onBack = popAuthStep,
+        entryDecorators = listOf(
+            rememberSaveableStateHolderNavEntryDecorator(),
+            rememberViewModelStoreNavEntryDecorator()
+        ),
+        transitionSpec = { slideNavigation(SlideDirection.Start) },
+        popTransitionSpec = { slideNavigation(SlideDirection.End) },
+        predictivePopTransitionSpec = { slideNavigation(SlideDirection.End) },
+        entryProvider = entryProvider {
+            entry(AuthWelcome) {
+                AuthScreen(
+                    onContinueAsGuest = onContinueAsGuest,
+                    onContinueWithAccount = onContinueWithAccount,
+                    onEmailClick = {
+                        if (backStack.lastOrNull() == AuthWelcome) backStack.add(AuthInputEmail)
+                    }
+                )
+            }
+            entry(AuthInputEmail) {
+                InputEmailScreen(
+                    navigateToPassword = { email, mode ->
+                        if (backStack.lastOrNull() == AuthInputEmail) {
+                            backStack.add(AuthInputPassword(email, mode))
+                        }
+                    }
+                )
+            }
+            entry<AuthInputPassword> { route ->
+                PasswordFormScreen(email = route.email, mode = route.mode, onBack = popAuthStep)
+            }
+            entry<AuthRegistration> { route ->
+                PasswordFormScreen(
+                    email = route.email,
+                    mode = PasswordFormMode.Registration,
+                    onBack = popAuthStep
+                )
+            }
+        }
+    )
+}
