@@ -141,6 +141,7 @@ class AppNavigationUiTest {
     private var profileCalls = 0
     private var lookupEmail: suspend (String) -> Boolean = { false }
     private var signInAction: suspend () -> Unit = { env.auth.login("owner") }
+    private var emailSignInAction: suspend (String) -> Unit = { throw AuthFailure(AuthError.InvalidCredential) }
     private var sendVerificationAction: suspend () -> Unit = {}
     private var launcher = GoogleSignInLauncher {
         pickerCalls++
@@ -150,6 +151,10 @@ class AppNavigationUiTest {
         override suspend fun signInWithGoogle(
             idToken: String
         ) = signInAction()
+        override suspend fun signInWithEmail(
+            email: String,
+            password: String
+        ) = emailSignInAction(email)
         override suspend fun reloadUser() {}
         override suspend fun register(
             email: String,
@@ -746,6 +751,7 @@ class AppNavigationUiTest {
         compose.onNodeWithText("Продолжить без авторизации").assertIsDisplayed()
         compose.onNodeWithText("Назад").performClick()
         compose.onNodeWithText("Создайте\nпароль").assertIsDisplayed()
+        compose.onNodeWithText("Проверьте\nпочту").assertDoesNotExist()
         password.assertIsNotFocused()
         compose.onNodeWithText("Пароль должен содержать не менее 12 символов.").assertDoesNotExist()
 
@@ -753,6 +759,32 @@ class AppNavigationUiTest {
         input.assertTextEquals("new@example.test")
         compose.onNodeWithTag("email_submit").performScrollTo().performClick()
         password.assert(isEmpty)
+    }
+
+    @Test fun unverifiedEmailSignInOpensConfirmationAndReturnsToPasswordForm() {
+        val email = "known@example.test"
+        lookupEmail = { it == email }
+        emailSignInAction = { address ->
+            env.auth.session.value = AuthSession.EmailVerificationRequired(
+                AuthUser("known-user", null, address, setOf("password"), false)
+            )
+        }
+        show()
+        compose.onNodeWithText("Продолжить с email").performClick()
+        compose.onNodeWithTag("email_input").performTextInput(email)
+        compose.onNodeWithTag("email_submit").performScrollTo().performClick()
+        val password = compose.onNodeWithTag("password_input")
+        password.performTextInput("example-password")
+        password.performImeAction()
+
+        val confirmation = compose.onNodeWithText("Проверьте\nпочту")
+        confirmation.assertIsDisplayed()
+        compose.onNodeWithText("Откройте письмо для $email, перейдите по ссылке и вернитесь сюда.")
+            .assertIsDisplayed()
+        compose.onNodeWithText("Назад").performClick()
+        compose.onNodeWithText("Введите\nпароль").assertIsDisplayed()
+        compose.onNodeWithText(email).assertIsDisplayed()
+        confirmation.assertDoesNotExist()
     }
 
     @Test fun emailLookup404OpensSignInWithInactiveRecoveryButton() {

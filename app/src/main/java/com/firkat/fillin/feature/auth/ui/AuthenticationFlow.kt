@@ -3,6 +3,7 @@ package com.firkat.fillin.feature.auth.ui
 import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
@@ -23,6 +24,13 @@ internal fun AuthenticationFlow(
     val backStack = rememberNavBackStack(AuthWelcome)
     val popAuthStep: () -> Unit = {
         if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+    }
+
+    fun openEmailConfirmation(
+        source: NavKey,
+        email: String
+    ) {
+        if (backStack.lastOrNull() == source) backStack.add(AuthEmailConfirmation(email))
     }
 
     NavDisplay(
@@ -59,9 +67,7 @@ internal fun AuthenticationFlow(
                     email = route.email,
                     mode = route.mode,
                     onBack = popAuthStep,
-                    onVerificationEmailSent = {
-                        if (backStack.lastOrNull() == route) backStack.add(AuthEmailConfirmation(route.email))
-                    }
+                    onEmailConfirmationRequired = { openEmailConfirmation(route, route.email) }
                 )
             }
             entry<AuthRegistration> { route ->
@@ -69,9 +75,7 @@ internal fun AuthenticationFlow(
                     email = route.email,
                     mode = PasswordFormMode.Registration,
                     onBack = popAuthStep,
-                    onVerificationEmailSent = {
-                        if (backStack.lastOrNull() == route) backStack.add(AuthEmailConfirmation(route.email))
-                    }
+                    onEmailConfirmationRequired = { openEmailConfirmation(route, route.email) }
                 )
             }
             entry<AuthEmailConfirmation> { route ->

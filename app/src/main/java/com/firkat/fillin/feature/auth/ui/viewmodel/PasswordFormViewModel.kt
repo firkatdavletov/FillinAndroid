@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.firkat.fillin.feature.auth.domain.AuthError
 import com.firkat.fillin.feature.auth.domain.AuthFailure
 import com.firkat.fillin.feature.auth.domain.AuthRepository
+import com.firkat.fillin.feature.auth.domain.AuthSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,12 +22,16 @@ internal enum class PasswordFormMode { SignIn, Registration }
 
 internal enum class PasswordFormError { Required, TooShort }
 
-internal enum class RegistrationStep { Password, CreatingAccount, SendingEmail, RetryEmail, EmailSent }
+internal enum class PasswordFormStep {
+    Password, SubmittingPassword, SendingEmail, RetryEmail, EmailSent;
+
+    val canSubmit: Boolean get() = this == Password || this == RetryEmail
+}
 
 internal data class PasswordFormState(
     val password: String = "",
     val error: PasswordFormError? = null,
-    val registrationStep: RegistrationStep = RegistrationStep.Password,
+    val step: PasswordFormStep = PasswordFormStep.Password,
     val firebaseError: AuthError? = null
 )
 
@@ -37,26 +42,24 @@ internal class PasswordFormViewModel(
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(PasswordFormState())
     val state = mutableState.asStateFlow()
-    private val emailConfirmationChannel = Channel<Unit>(Channel.BUFFERED)
-    val emailConfirmation = emailConfirmationChannel.receiveAsFlow()
+    private val emailConfirmationRequiredChannel = Channel<Unit>(Channel.BUFFERED)
+    val emailConfirmationRequired = emailConfirmationRequiredChannel.receiveAsFlow()
 
     fun onPasswordChanged(
         password: String
     ) {
-        mutableState.update { it.copy(password = password, error = null) }
+        mutableState.update { it.copy(password = password, error = null, firebaseError = null) }
     }
 
     fun onSubmit(): Boolean {
-        when (state.value.registrationStep) {
-            RegistrationStep.Password -> Unit
-            RegistrationStep.RetryEmail -> {
-                submitRegistration()
-                return true
-            }
-            else -> return false
+        val current = state.value
+        if (!current.step.canSubmit) return false
+        if (current.step == PasswordFormStep.RetryEmail) {
+            submit(PasswordFormStep.SendingEmail, repository::sendVerification)
+            return true
         }
 
-        val password = state.value.password
+        val password = current.password
         val error = when {
             password.isEmpty() -> PasswordFormError.Required
             mode == PasswordFormMode.Registration && password.length < MIN_REGISTRATION_PASSWORD_LENGTH ->
@@ -65,35 +68,46 @@ internal class PasswordFormViewModel(
         }
         mutableState.update { it.copy(error = error) }
         if (error != null) return false
-        if (mode == PasswordFormMode.Registration) submitRegistration(password)
+        submit(PasswordFormStep.SubmittingPassword) {
+            when (mode) {
+                PasswordFormMode.SignIn -> repository.signInWithEmail(email, password)
+                PasswordFormMode.Registration -> {
+                    repository.register(email, password)
+                    mutableState.update { it.copy(step = PasswordFormStep.SendingEmail) }
+                    repository.sendVerification()
+                }
+            }
+        }
         return true
     }
 
-    private fun submitRegistration(
-        password: String? = null
+    private fun submit(
+        step: PasswordFormStep,
+        action: suspend () -> Unit
     ) {
-        val step = if (password != null) RegistrationStep.CreatingAccount else RegistrationStep.SendingEmail
-        mutableState.update { it.copy(registrationStep = step, firebaseError = null) }
+        mutableState.update { it.copy(step = step, firebaseError = null) }
         viewModelScope.launch {
             try {
-                if (password != null) {
-                    repository.register(email, password)
-                    mutableState.update { it.copy(registrationStep = RegistrationStep.SendingEmail) }
+                action()
+                if (repository.session.value is AuthSession.EmailVerificationRequired) {
+                    emailConfirmationRequiredChannel.send(Unit)
                 }
-                repository.sendVerification()
-                mutableState.update { it.copy(registrationStep = RegistrationStep.EmailSent) }
-                emailConfirmationChannel.send(Unit)
+                val completedStep = when (mode) {
+                    PasswordFormMode.SignIn -> PasswordFormStep.Password
+                    PasswordFormMode.Registration -> PasswordFormStep.EmailSent
+                }
+                mutableState.update { it.copy(step = completedStep) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
                 mutableState.update {
-                    val retryStep = if (it.registrationStep == RegistrationStep.SendingEmail) {
-                        RegistrationStep.RetryEmail
+                    val retryStep = if (it.step == PasswordFormStep.SendingEmail) {
+                        PasswordFormStep.RetryEmail
                     } else {
-                        RegistrationStep.Password
+                        PasswordFormStep.Password
                     }
                     it.copy(
-                        registrationStep = retryStep,
+                        step = retryStep,
                         firebaseError = (failure as? AuthFailure)?.error ?: AuthError.SignInFailed
                     )
                 }

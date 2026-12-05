@@ -30,8 +30,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.firkat.fillin.R
+import com.firkat.fillin.feature.auth.domain.AuthError
 import com.firkat.fillin.feature.auth.ui.components.AuthLayout
 import com.firkat.fillin.feature.auth.ui.components.AuthStepHeader
+import com.firkat.fillin.feature.auth.ui.components.messageRes
 import com.firkat.fillin.feature.auth.ui.viewmodel.MIN_REGISTRATION_PASSWORD_LENGTH
 import com.firkat.fillin.feature.auth.ui.viewmodel.PasswordFormError
 import com.firkat.fillin.feature.auth.ui.viewmodel.PasswordFormMode
@@ -48,18 +50,18 @@ internal fun PasswordFormScreen(
     email: String,
     mode: PasswordFormMode,
     onBack: () -> Unit,
-    onVerificationEmailSent: () -> Unit
+    onEmailConfirmationRequired: () -> Unit
 ) {
     val viewModel: PasswordFormViewModel = koinViewModel(key = mode.name) { parametersOf(mode, email) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
-    val openConfirmation by rememberUpdatedState(onVerificationEmailSent)
+    val openConfirmation by rememberUpdatedState(onEmailConfirmationRequired)
 
     LaunchedEffect(viewModel, lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            viewModel.emailConfirmation.collect { openConfirmation() }
+            viewModel.emailConfirmationRequired.collect { openConfirmation() }
         }
     }
 
@@ -69,6 +71,8 @@ internal fun PasswordFormScreen(
             mode = mode,
             password = state.password,
             error = state.error,
+            authError = state.firebaseError,
+            canSubmit = state.step.canSubmit,
             onPasswordChange = viewModel::onPasswordChanged,
             onSubmit = {
                 if (viewModel.onSubmit()) {
@@ -87,6 +91,8 @@ private fun PasswordFormContent(
     mode: PasswordFormMode,
     password: String,
     error: PasswordFormError?,
+    authError: AuthError?,
+    canSubmit: Boolean,
     onPasswordChange: (String) -> Unit,
     onSubmit: () -> Unit,
     onBack: () -> Unit,
@@ -100,10 +106,10 @@ private fun PasswordFormContent(
         PasswordFormError.Required -> stringResource(R.string.password_input_required)
         PasswordFormError.TooShort ->
             stringResource(R.string.registration_password_too_short, MIN_REGISTRATION_PASSWORD_LENGTH)
-        null -> null
+        null -> authError?.let { stringResource(it.messageRes) }
     }
-    LaunchedEffect(error) {
-        if (error != null) passwordField.bringIntoView()
+    LaunchedEffect(errorMessage) {
+        if (errorMessage != null) passwordField.bringIntoView()
     }
     AuthLayout(
         modifier = modifier,
@@ -144,6 +150,7 @@ private fun PasswordFormContent(
                 if (isRegistration) R.string.registration_password_submit else R.string.password_input_submit
             ),
             onClick = onSubmit,
+            enabled = canSubmit,
             modifier = Modifier.fillMaxWidth().testTag("password_submit")
         )
         if (mode == PasswordFormMode.SignIn) {
@@ -180,6 +187,34 @@ private fun InputPasswordRequiredPreview() {
     PasswordFormPreview(PasswordFormMode.SignIn, error = PasswordFormError.Required)
 }
 
+@Preview(name = "Sign in pending", widthDp = 375, heightDp = 780)
+@Preview(name = "Sign in pending at night", widthDp = 375, heightDp = 780, uiMode = UI_MODE_NIGHT_YES)
+@Composable
+private fun InputPasswordPendingPreview() {
+    PasswordFormPreview(PasswordFormMode.SignIn, password = "example-password", canSubmit = false)
+}
+
+@Preview(name = "Sign in failed", widthDp = 375, heightDp = 780)
+@Preview(name = "Sign in failed at night", widthDp = 375, heightDp = 780, uiMode = UI_MODE_NIGHT_YES)
+@Composable
+private fun InputPasswordFailedPreview() {
+    PasswordFormPreview(PasswordFormMode.SignIn, password = "example-password", authError = AuthError.InvalidCredential)
+}
+
+@Preview(name = "Registration pending", widthDp = 375, heightDp = 780)
+@Preview(name = "Registration pending at night", widthDp = 375, heightDp = 780, uiMode = UI_MODE_NIGHT_YES)
+@Composable
+private fun RegistrationPendingPreview() {
+    PasswordFormPreview(PasswordFormMode.Registration, password = "example-password", canSubmit = false)
+}
+
+@Preview(name = "Registration failed", widthDp = 375, heightDp = 780)
+@Preview(name = "Registration failed at night", widthDp = 375, heightDp = 780, uiMode = UI_MODE_NIGHT_YES)
+@Composable
+private fun RegistrationFailedPreview() {
+    PasswordFormPreview(PasswordFormMode.Registration, password = "example-password", authError = AuthError.Network)
+}
+
 @Preview(name = "Registration with empty password", widthDp = 375, heightDp = 780)
 @Preview(name = "Registration with empty password at night", widthDp = 375, heightDp = 780, uiMode = UI_MODE_NIGHT_YES)
 @Composable
@@ -199,7 +234,9 @@ private fun RegistrationPasswordTooShortPreview() {
 private fun PasswordFormPreview(
     mode: PasswordFormMode,
     password: String = "",
-    error: PasswordFormError? = null
+    error: PasswordFormError? = null,
+    authError: AuthError? = null,
+    canSubmit: Boolean = true
 ) {
     FMTheme {
         PasswordFormContent(
@@ -207,6 +244,8 @@ private fun PasswordFormPreview(
             mode = mode,
             password = password,
             error = error,
+            authError = authError,
+            canSubmit = canSubmit,
             onPasswordChange = {},
             onSubmit = {},
             onBack = {}

@@ -4,15 +4,21 @@ import com.firkat.fillin.feature.auth.domain.AuthError
 import com.firkat.fillin.feature.auth.domain.AuthFailure
 import com.firkat.fillin.feature.auth.domain.AuthRepository
 import com.firkat.fillin.feature.auth.domain.AuthSession
+import com.firkat.fillin.feature.auth.domain.AuthUser
 import com.firkat.fillin.feature.auth.ui.viewmodel.PasswordFormError
 import com.firkat.fillin.feature.auth.ui.viewmodel.PasswordFormMode
+import com.firkat.fillin.feature.auth.ui.viewmodel.PasswordFormStep
 import com.firkat.fillin.feature.auth.ui.viewmodel.PasswordFormViewModel
-import com.firkat.fillin.feature.auth.ui.viewmodel.RegistrationStep
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -26,8 +32,12 @@ import org.junit.Test
 class PasswordFormViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private val email = "new@example.test"
+    private val user = AuthUser("uid", null, email, setOf("password"), emailVerified = false)
+    private var resultSession: AuthSession = AuthSession.EmailVerificationRequired(user)
+    private var signInAction: suspend () -> Unit = {}
     private var createError: AuthError? = null
     private var sendError: AuthError? = null
+    private val signIns = mutableListOf<Pair<String, String>>()
     private val registrations = mutableListOf<Pair<String, String>>()
     private var sent = 0
     private val repository = object : AuthRepository {
@@ -37,12 +47,22 @@ class PasswordFormViewModelTest {
         ) = error("Unexpected sign-in")
         override suspend fun signOut() = error("Unexpected sign-out")
 
+        override suspend fun signInWithEmail(
+            email: String,
+            password: String
+        ) {
+            signIns += email to password
+            signInAction()
+            session.value = resultSession
+        }
+
         override suspend fun register(
             email: String,
             password: String
         ) {
             registrations += email to password
             createError?.let { throw AuthFailure(it) }
+            session.value = resultSession
         }
 
         override suspend fun sendVerification() {
@@ -77,8 +97,73 @@ class PasswordFormViewModelTest {
         assertNull(model.state.value.error)
         assertEquals("a", model.state.value.password)
         dispatcher.scheduler.runCurrent()
+        assertEquals(listOf(email to "a"), signIns)
         assertTrue(registrations.isEmpty())
         assertEquals(0, sent)
+    }
+
+    @Test
+    fun successfulAuthenticationRoutesToConfirmationOnceForPendingEmail() = runTest(dispatcher) {
+        for (mode in PasswordFormMode.entries) {
+            val model = model(mode)
+            val events = mutableListOf<Unit>()
+            val collector = backgroundScope.launch { model.emailConfirmationRequired.toList(events) }
+
+            model.onPasswordChanged("long password")
+            assertTrue(model.onSubmit())
+            runCurrent()
+
+            assertEquals(listOf(Unit), events)
+            collector.cancel()
+        }
+    }
+
+    @Test
+    fun successfulAuthenticationWithVerifiedEmailSkipsConfirmation() = runTest(dispatcher) {
+        resultSession = AuthSession.Authenticated(user.copy(emailVerified = true))
+        for (mode in PasswordFormMode.entries) {
+            val model = model(mode)
+            val events = mutableListOf<Unit>()
+            val collector = backgroundScope.launch { model.emailConfirmationRequired.toList(events) }
+
+            model.onPasswordChanged("long password")
+            assertTrue(model.onSubmit())
+            runCurrent()
+
+            assertEquals(resultSession, repository.session.value)
+            assertTrue(events.isEmpty())
+            collector.cancel()
+        }
+    }
+
+    @Test
+    fun signInFailureCanBeRetriedAndConcurrentSubmissionsAreIgnored() = runTest(dispatcher) {
+        val firstAttempt = CompletableDeferred<Unit>()
+        signInAction = { firstAttempt.await() }
+        repository.session.value = AuthSession.EmailVerificationRequired(user)
+        val model = model(PasswordFormMode.SignIn)
+        val events = mutableListOf<Unit>()
+        backgroundScope.launch { model.emailConfirmationRequired.toList(events) }
+        model.onPasswordChanged("a")
+        assertTrue(model.onSubmit())
+        runCurrent()
+
+        assertFalse(model.onSubmit())
+        assertEquals(1, signIns.size)
+        assertTrue(events.isEmpty())
+        firstAttempt.completeExceptionally(AuthFailure(AuthError.InvalidCredential))
+        runCurrent()
+
+        assertEquals(PasswordFormStep.Password, model.state.value.step)
+        assertEquals(AuthError.InvalidCredential, model.state.value.firebaseError)
+        assertTrue(events.isEmpty())
+        signInAction = {}
+        assertTrue(model.onSubmit())
+        runCurrent()
+
+        assertEquals(2, signIns.size)
+        assertNull(model.state.value.firebaseError)
+        assertEquals(listOf(Unit), events)
     }
 
     @Test
@@ -96,7 +181,7 @@ class PasswordFormViewModelTest {
         dispatcher.scheduler.runCurrent()
         assertEquals(listOf(email to "12345678901 "), registrations)
         assertEquals(1, sent)
-        assertEquals(RegistrationStep.EmailSent, model.state.value.registrationStep)
+        assertEquals(PasswordFormStep.EmailSent, model.state.value.step)
         assertEquals("12345678901 ", model.state.value.password)
         assertFalse(model.onSubmit())
     }
@@ -121,28 +206,32 @@ class PasswordFormViewModelTest {
         dispatcher.scheduler.runCurrent()
 
         assertEquals(AuthError.EmailInUse, model.state.value.firebaseError)
-        assertEquals(RegistrationStep.Password, model.state.value.registrationStep)
+        assertEquals(PasswordFormStep.Password, model.state.value.step)
         assertEquals(0, sent)
     }
 
     @Test
-    fun failedVerificationRetriesOnlyEmail() {
+    fun failedVerificationRetriesOnlyEmail() = runTest(dispatcher) {
         sendError = AuthError.Network
         val model = model(PasswordFormMode.Registration)
+        val events = mutableListOf<Unit>()
+        backgroundScope.launch { model.emailConfirmationRequired.toList(events) }
         model.onPasswordChanged("long password")
         model.onSubmit()
-        dispatcher.scheduler.runCurrent()
+        runCurrent()
 
-        assertEquals(RegistrationStep.RetryEmail, model.state.value.registrationStep)
+        assertEquals(PasswordFormStep.RetryEmail, model.state.value.step)
         assertEquals(AuthError.Network, model.state.value.firebaseError)
+        assertTrue(events.isEmpty())
         sendError = null
         assertTrue(model.onSubmit())
         assertFalse(model.onSubmit())
-        dispatcher.scheduler.runCurrent()
+        runCurrent()
 
         assertEquals(listOf(email to "long password"), registrations)
         assertEquals(2, sent)
-        assertEquals(RegistrationStep.EmailSent, model.state.value.registrationStep)
+        assertEquals(PasswordFormStep.EmailSent, model.state.value.step)
         assertNull(model.state.value.firebaseError)
+        assertEquals(listOf(Unit), events)
     }
 }
