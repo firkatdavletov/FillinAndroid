@@ -65,6 +65,7 @@ import com.firkat.fillin.feature.budgetsetup.ui.interactor.BudgetSetupAction
 import com.firkat.fillin.feature.budgetsetup.ui.interactor.SetupPage
 import com.firkat.fillin.feature.budgetsharing.ui.FamilyAccessRoute
 import com.firkat.fillin.feature.categories.ui.CategoriesRoute
+import com.firkat.fillin.feature.createfirstaccount.ui.CreateFirstAccountScreen
 import com.firkat.fillin.feature.dailylimit.ui.DailyLimitDetailsRoute
 import com.firkat.fillin.feature.dashboard.widgets.balanceforecast.ui.ForecastDetailsRoute
 import com.firkat.fillin.feature.editcategory.ui.EditCategoryRoute
@@ -218,7 +219,7 @@ fun FillinNavHost(
         }
     }
     val authVisible = activeRoute is AppRoute.Auth || activeRoute == AppRoute.AccountMethods
-    if (authVisible && state.page == EmailPage.Welcome) {
+    if ((authVisible && state.page == EmailPage.Welcome) || activeRoute == AppRoute.CreateFirstAccount) {
         FirkMoneySystemBars()
     }
     LaunchedEffect(
@@ -545,12 +546,15 @@ fun FillinNavHost(
                     confirmationEmail = route.confirmationEmail,
                     onContinueAsGuest = navigation::continueAsGuest,
                     onContinueWithAccount = navigation::continueWithAccount,
-                    onCreateBudgetAsGuest = {
-                        if (navigation.continueToBudgetCreation()) {
+                    onContinueAsGuestFromConfirmation = {
+                        if (navigation.continueAsGuestFromConfirmation()) {
                             setup.onAction(BudgetSetupAction.StorageChanged(BudgetSetupMode.Local))
                         }
                     }
                 )
+            }
+            entry<AppRoute.CreateFirstAccount> {
+                CreateFirstAccountScreen()
             }
             entry<AppRoute.BudgetSetup>(metadata = metadata { put(SetupPageKey, SetupPage.Create) }) { route ->
                 setupContent(route, SetupPage.Create)

@@ -78,11 +78,11 @@ class LaunchViewModelTest {
         assertEquals(LaunchDestination.Auth, model.destination)
     }
 
-    @Test fun `authenticated session uses account readiness to select setup or Main`() = runTest {
+    @Test fun `authenticated session uses budget readiness to select first account or Main`() = runTest {
         auth.session.value = ACCOUNT
         val model = model { error("An authenticated user does not need a device budget lookup") }
         runCurrent()
-        assertEquals(LaunchDestination.BudgetSetup, model.destination)
+        assertEquals(LaunchDestination.CreateFirstAccount, model.destination)
         ready.value = true
         runCurrent()
         assertEquals(LaunchDestination.Main, model.destination)
@@ -131,7 +131,7 @@ class LaunchViewModelTest {
         assertFalse(model.isCurrent(guestEffect))
         runCurrent()
         val accountEffect = model.effects.first()
-        assertEquals(LaunchDestination.BudgetSetup, accountEffect.destination)
+        assertEquals(LaunchDestination.CreateFirstAccount, accountEffect.destination)
         assertTrue(model.isCurrent(accountEffect))
     }
 

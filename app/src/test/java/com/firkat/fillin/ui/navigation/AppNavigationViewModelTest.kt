@@ -61,7 +61,7 @@ class AppNavigationViewModelTest {
         assertEquals(listOf(AppRoute.Main), model.backStack)
     }
 
-    @Test fun `cold launch without a budget waits for Firebase before showing setup to a restored user`() = runTest {
+    @Test fun `cold launch without a budget waits for Firebase before showing first account`() = runTest {
         val auth = FakeAuth(AuthSession.Loading)
         var reads = 0
         val model = model(auth) {
@@ -75,7 +75,7 @@ class AppNavigationViewModelTest {
         assertEquals(1, reads)
         auth.session.value = AuthSession.Authenticated(USER)
         runCurrent()
-        assertEquals(listOf(AppRoute.BudgetSetup(BudgetSetupMode.Local)), model.backStack)
+        assertEquals(listOf(AppRoute.CreateFirstAccount), model.backStack)
         assertEquals(1, reads)
     }
 
@@ -88,13 +88,13 @@ class AppNavigationViewModelTest {
         }
     }
 
-    @Test fun `empty device opens Auth and guest continues to local setup`() = runTest {
+    @Test fun `empty device opens Auth and guest continues to first account`() = runTest {
         val model = model(FakeAuth()) { false }
         model.onLaunchShown()
         runCurrent()
         assertEquals(listOf(AppRoute.Auth()), model.backStack)
         model.continueAsGuest()
-        assertEquals(listOf(AppRoute.BudgetSetup(BudgetSetupMode.Local)), model.backStack)
+        assertEquals(listOf(AppRoute.CreateFirstAccount), model.backStack)
     }
 
     @Test fun `restored unverified session opens confirmation with or without a local budget`() = runTest {
@@ -108,6 +108,9 @@ class AppNavigationViewModelTest {
             auth.session.value = session
             runCurrent()
             assertEquals(listOf(AppRoute.Auth(email)), model.backStack)
+            model.continueAsGuestFromConfirmation()
+            val guestRoute = if (hasBudget) AppRoute.Main else AppRoute.CreateFirstAccount
+            assertEquals(listOf(guestRoute), model.backStack)
         }
     }
 
@@ -146,14 +149,14 @@ class AppNavigationViewModelTest {
         assertEquals(listOf(AppRoute.BudgetSetup(BudgetSetupMode.Local)), model.backStack)
     }
 
-    @Test fun `empty device opens local setup directly in OfflineFree`() = runTest {
+    @Test fun `empty device opens first account directly in OfflineFree`() = runTest {
         val access = object : AppAccess {
             override val mode = MutableStateFlow(AppMode.OfflineFree)
         }
         val model = model(FakeAuth(AuthSession.Unavailable), access = access) { false }
         model.onLaunchShown()
         runCurrent()
-        assertEquals(listOf(AppRoute.BudgetSetup(BudgetSetupMode.Local)), model.backStack)
+        assertEquals(listOf(AppRoute.CreateFirstAccount), model.backStack)
     }
 
     @Test fun `local budget restoration completes before opening Main`() = runTest {
@@ -167,7 +170,7 @@ class AppNavigationViewModelTest {
         assertEquals(listOf(AppRoute.Main), model.backStack)
     }
 
-    @Test fun `storage failure opens Auth and guest setup restores budget readiness`() = runTest {
+    @Test fun `storage failure opens Auth and finishing an existing setup rechecks budget readiness`() = runTest {
         var reads = 0
         val model = model(FakeAuth()) { if (++reads == 1) error("Storage unavailable") else true }
         model.onLaunchShown()
@@ -175,7 +178,7 @@ class AppNavigationViewModelTest {
         assertEquals(listOf(AppRoute.Auth()), model.backStack)
         assertFalse(model.resolvingBudget.value)
 
-        model.continueAsGuest()
+        model.openSetup(BudgetSetupMode.Local)
         assertEquals(listOf(AppRoute.BudgetSetup(BudgetSetupMode.Local)), model.backStack)
         model.finishSetup()
         runCurrent()
@@ -184,14 +187,14 @@ class AppNavigationViewModelTest {
         assertEquals(listOf(AppRoute.Main, AppRoute.OperationCreate), model.backStack)
     }
 
-    @Test fun `storage failure opens local setup when cloud access is disabled`() = runTest {
+    @Test fun `storage failure opens first account when cloud access is disabled at launch`() = runTest {
         val access = object : AppAccess {
             override val mode = MutableStateFlow(AppMode.OfflineFree)
         }
         val model = model(FakeAuth(), access = access) { error("Storage unavailable") }
         model.onLaunchShown()
         runCurrent()
-        assertEquals(listOf(AppRoute.BudgetSetup(BudgetSetupMode.Local)), model.backStack)
+        assertEquals(listOf(AppRoute.CreateFirstAccount), model.backStack)
         assertFalse(model.resolvingBudget.value)
     }
 
@@ -208,15 +211,16 @@ class AppNavigationViewModelTest {
         assertEquals(listOf(AppRoute.Main), model.backStack)
     }
 
-    @Test fun `guest opens local setup as the root route`() = runTest {
+    @Test fun `guest opens first account once as the root route`() = runTest {
         val model = model(FakeAuth()) { false }
         model.onLaunchShown()
         runCurrent()
         model.continueAsGuest()
-        assertEquals(listOf(AppRoute.BudgetSetup(BudgetSetupMode.Local)), model.backStack)
+        model.continueAsGuest()
+        assertEquals(listOf(AppRoute.CreateFirstAccount), model.backStack)
         model.back()
         assertFalse(model.configuringBudget)
-        assertEquals(listOf(AppRoute.BudgetSetup(BudgetSetupMode.Local)), model.backStack)
+        assertEquals(listOf(AppRoute.CreateFirstAccount), model.backStack)
     }
 
     @Test fun `guest can open Auth once and return to the existing Main`() = runTest {
@@ -346,7 +350,7 @@ class AppNavigationViewModelTest {
         runCurrent()
         model.continueAsGuest()
         model.openOperationCreate()
-        assertEquals(listOf(AppRoute.BudgetSetup(BudgetSetupMode.Local)), model.backStack)
+        assertEquals(listOf(AppRoute.CreateFirstAccount), model.backStack)
         ready.value = true
         runCurrent()
         model.openOperationCreate()
@@ -377,7 +381,7 @@ class AppNavigationViewModelTest {
         model.continueAsGuest()
         model.openFamilyAccess()
         model.openCloudSync()
-        assertEquals(listOf(AppRoute.BudgetSetup(BudgetSetupMode.Local)), model.backStack)
+        assertEquals(listOf(AppRoute.CreateFirstAccount), model.backStack)
     }
 
     @Test fun `successful login returns to Main without duplicate entries`() = runTest {
@@ -388,6 +392,7 @@ class AppNavigationViewModelTest {
         model.openAuthentication()
         auth.signInWithGoogle("synthetic")
         runCurrent()
+        model.continueWithAccount()
         assertEquals(listOf(AppRoute.Main), model.backStack)
     }
 
@@ -438,37 +443,37 @@ class AppNavigationViewModelTest {
         model.onLaunchShown()
         runCurrent()
         model.continueAsGuest()
-        assertEquals(AppRoute.BudgetSetup(BudgetSetupMode.Local), model.backStack.last())
+        assertEquals(AppRoute.CreateFirstAccount, model.backStack.last())
         model.continueAsGuest()
         assertEquals(1, model.backStack.size)
         ready.value = true
         runCurrent()
-        model.finishSetup()
         model.back()
         assertEquals(listOf(AppRoute.Main), model.backStack)
     }
 
-    @Test fun `authenticated user without a budget starts at local creation`() = runTest {
+    @Test fun `authenticated user without a budget starts at first account`() = runTest {
         val ready = MutableStateFlow(false)
         val model = model(FakeAuth(AuthSession.Authenticated(USER)), ready) { error("Unused") }
         model.onLaunchShown()
         runCurrent()
-        assertEquals(listOf(AppRoute.BudgetSetup(BudgetSetupMode.Local)), model.backStack)
+        assertEquals(listOf(AppRoute.CreateFirstAccount), model.backStack)
         ready.value = true
         runCurrent()
-        model.finishSetup()
         assertEquals(listOf(AppRoute.Main), model.backStack)
     }
 
-    @Test fun `account restoration without a budget leaves local setup open`() = runTest {
+    @Test fun `auth callback and budget check open first account only once after sign in`() = runTest {
         val auth = FakeAuth()
         val ready = MutableStateFlow(false)
         val model = model(auth, ready) { false }
         model.onLaunchShown()
         runCurrent()
         auth.signInWithGoogle("synthetic")
+        model.continueWithAccount()
         runCurrent()
-        assertEquals(AppRoute.BudgetSetup(BudgetSetupMode.Local), model.backStack.last())
+        model.continueWithAccount()
+        assertEquals(listOf(AppRoute.CreateFirstAccount), model.backStack)
     }
 
     @Test fun `restored account waits for readiness before opening Main`() = runTest {
@@ -545,7 +550,7 @@ class AppNavigationViewModelTest {
         runCurrent()
         oldResult.complete(true)
         runCurrent()
-        assertEquals(listOf(AppRoute.BudgetSetup(BudgetSetupMode.Local)), model.backStack)
+        assertEquals(listOf(AppRoute.CreateFirstAccount), model.backStack)
     }
 
     @Test fun `readiness failure opens Auth and allows continuing with the current account`() = runTest {
@@ -558,7 +563,7 @@ class AppNavigationViewModelTest {
         assertEquals(listOf(AppRoute.Auth()), model.backStack)
         assertFalse(model.resolvingBudget.value)
         model.continueWithAccount()
-        assertEquals(listOf(AppRoute.BudgetSetup(BudgetSetupMode.Cloud)), model.backStack)
+        assertEquals(listOf(AppRoute.CreateFirstAccount), model.backStack)
     }
 
     @Test fun `readiness failure replaces the current start flow with Auth`() = runTest {
@@ -633,10 +638,9 @@ class AppNavigationViewModelTest {
         runCurrent()
         model.continueAsGuest()
         model.openOperationDetails("operation", "history", "budget")
-        assertEquals(listOf(AppRoute.BudgetSetup(BudgetSetupMode.Local)), model.backStack)
+        assertEquals(listOf(AppRoute.CreateFirstAccount), model.backStack)
         ready.value = true
         runCurrent()
-        model.finishSetup()
         model.openOperationDetails("operation", "history", "budget")
         assertTrue(model.backStack.last() is AppRoute.OperationDetails)
         ready.value = false
@@ -682,10 +686,9 @@ class AppNavigationViewModelTest {
         runCurrent()
         model.continueAsGuest()
         model.openPlannedOperationBottomSheet(PlannedOperationType.Income, "budget")
-        assertEquals(listOf(AppRoute.BudgetSetup(BudgetSetupMode.Local)), model.backStack)
+        assertEquals(listOf(AppRoute.CreateFirstAccount), model.backStack)
         ready.value = true
         runCurrent()
-        model.finishSetup()
         model.openPlannedOperationBottomSheet(PlannedOperationType.Expense, "budget")
         assertTrue(model.backStack.last() is AppRoute.PlannedOperationBottomSheet)
         ready.value = false
@@ -738,7 +741,7 @@ class AppNavigationViewModelTest {
         val model = model(auth, ready) { false }
         model.onLaunchShown()
         runCurrent()
-        model.continueAsGuest()
+        model.openSetup(BudgetSetupMode.Local)
         model.authenticateForSetup(com.firkat.fillin.feature.budgetsetup.ui.interactor.SetupAuthTarget.Create)
         auth.signInWithGoogle("token")
         ready.value = true
@@ -753,7 +756,7 @@ class AppNavigationViewModelTest {
         val model = model(FakeAuth(), MutableStateFlow(false)) { false }
         model.onLaunchShown()
         runCurrent()
-        model.continueAsGuest()
+        model.openSetup(BudgetSetupMode.Local)
         model.authenticateForSetup(com.firkat.fillin.feature.budgetsetup.ui.interactor.SetupAuthTarget.Create)
         assertEquals(AppRoute.Auth(), model.backStack.last())
         model.back()
@@ -766,7 +769,7 @@ class AppNavigationViewModelTest {
         val model = model(auth, ready) { false }
         model.onLaunchShown()
         runCurrent()
-        model.continueAsGuest()
+        model.openSetup(BudgetSetupMode.Local)
         model.authenticateForSetup(com.firkat.fillin.feature.budgetsetup.ui.interactor.SetupAuthTarget.Join)
         auth.signInWithGoogle("token")
         runCurrent()

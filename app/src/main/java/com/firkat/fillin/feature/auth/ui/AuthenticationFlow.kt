@@ -21,7 +21,7 @@ internal fun AuthenticationFlow(
     confirmationEmail: String?,
     onContinueAsGuest: () -> Unit,
     onContinueWithAccount: () -> Unit,
-    onCreateBudgetAsGuest: () -> Unit
+    onContinueAsGuestFromConfirmation: () -> Unit
 ) {
     val backStack = if (confirmationEmail == null) {
         rememberNavBackStack(AuthWelcome)
@@ -91,7 +91,7 @@ internal fun AuthenticationFlow(
                     email = route.email,
                     onBack = popAuthStep,
                     onAuthenticated = { if (backStack.lastOrNull() == route) onContinueWithAccount() },
-                    onContinueAsGuest = { if (backStack.lastOrNull() == route) onCreateBudgetAsGuest() }
+                    onContinueAsGuest = { if (backStack.lastOrNull() == route) onContinueAsGuestFromConfirmation() }
                 )
             }
         }

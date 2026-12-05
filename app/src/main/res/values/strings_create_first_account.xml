@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="first_account_brand" translatable="false">Firk Money</string>
+    <string name="first_account_title">Первый счёт</string>
+    <string name="first_account_description">Добавьте счёт, на котором храните деньги.</string>
+    <string name="first_account_name">Название счёта</string>
+    <string name="first_account_name_hint">Например, Наличные</string>
+    <string name="first_account_currency">Валюта</string>
+    <string name="first_account_currency_sheet_title">Валюта счёта</string>
+    <string name="first_account_currency_kzt">Казахстанский тенге</string>
+    <string name="first_account_currency_cancel">Отмена</string>
+    <string name="first_account_currency_option">%1$s · %2$s</string>
+    <string name="first_account_amount">Начальная сумма</string>
+    <string name="first_account_amount_hint" translatable="false">0</string>
+    <string name="first_account_submit">Создать счёт</string>
+    <string name="first_account_preview_name">Мой счёт</string>
+    <string name="first_account_preview_balance">Начальный баланс</string>
+    <string name="first_account_preview_amount">%1$s %2$s</string>
+</resources>

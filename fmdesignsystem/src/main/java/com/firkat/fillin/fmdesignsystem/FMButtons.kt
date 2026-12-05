@@ -46,9 +46,18 @@ fun FMPrimaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    isLoading: Boolean = false
+    isLoading: Boolean = false,
+    trailingIcon: (@Composable () -> Unit)? = null
 ) {
-    FMButton(FMButtonVariant.Primary, text, onClick, modifier, enabled, isLoading = isLoading)
+    FMButton(
+        FMButtonVariant.Primary,
+        text,
+        onClick,
+        modifier,
+        enabled,
+        isLoading = isLoading,
+        trailingIcon = trailingIcon
+    )
 }
 
 @Composable
@@ -57,9 +66,20 @@ fun FMOutlinedButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    isLoading: Boolean = false
+    isLoading: Boolean = false,
+    selected: Boolean = false,
+    trailingIcon: (@Composable () -> Unit)? = null
 ) {
-    FMButton(FMButtonVariant.Outlined, text, onClick, modifier, enabled, isLoading = isLoading)
+    FMButton(
+        FMButtonVariant.Outlined,
+        text,
+        onClick,
+        modifier,
+        enabled,
+        isLoading = isLoading,
+        selected = selected,
+        trailingIcon = trailingIcon
+    )
 }
 
 @Composable
@@ -89,7 +109,9 @@ internal fun FMButton(
     enabled: Boolean,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     isLoading: Boolean = false,
-    leadingIcon: (@Composable () -> Unit)? = null
+    leadingIcon: (@Composable () -> Unit)? = null,
+    selected: Boolean = false,
+    trailingIcon: (@Composable () -> Unit)? = null
 ) {
     val pressed by interactionSource.collectIsPressedAsState()
     val hovered by interactionSource.collectIsHoveredAsState()
@@ -151,14 +173,19 @@ internal fun FMButton(
                 color = colors.accent,
                 strokeWidth = 2.dp
             )
-        } else if (leadingIcon != null) {
+        } else if (leadingIcon != null || trailingIcon != null) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(dimensions.spaceSmall),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                leadingIcon()
-                Text(text = text, modifier = Modifier.weight(1f, fill = false), style = FMTheme.typography.button)
+                leadingIcon?.invoke()
+                Text(
+                    text = text,
+                    modifier = Modifier.weight(1f, fill = trailingIcon != null),
+                    style = FMTheme.typography.button
+                )
+                trailingIcon?.invoke()
             }
         } else {
             Text(
@@ -194,6 +221,7 @@ internal fun FMButton(
                     width = 1.dp,
                     color = when {
                         !clickable -> colors.border.copy(alpha = 0.6f)
+                        selected -> colors.accent
                         pressed || hovered -> colors.textMuted
                         else -> colors.border
                     }

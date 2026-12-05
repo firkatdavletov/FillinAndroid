@@ -85,6 +85,7 @@ import com.firkat.fillin.feature.budgetsetup.data.RoomLocalBudgetRestorer
 import com.firkat.fillin.feature.budgetsetup.domain.ActiveBudgetCheck
 import com.firkat.fillin.feature.budgetsetup.domain.BudgetSetupMode
 import com.firkat.fillin.feature.categories.domain.model.CategoryKind
+import com.firkat.fillin.feature.createfirstaccount.di.createFirstAccountModule
 import com.firkat.fillin.feature.launch.presentation.LaunchViewModel
 import com.firkat.fillin.feature.operationhistory.domain.model.Operation
 import com.firkat.fillin.feature.operationhistory.domain.model.OperationHistoryFilter
@@ -175,7 +176,8 @@ class AppNavigationUiTest {
 
     @Test fun existingCloudSetupOffersFamilyCodeWithoutCreatingAnotherBudget() {
         env.auth.login("owner")
-        show(expectedRoute = AppRoute.BudgetSetup(BudgetSetupMode.Local))
+        show(expectedRoute = AppRoute.CreateFirstAccount)
+        openExistingBudgetSetup()
         compose.waitUntil(5000) {
             compose.onAllNodesWithText("Вступить в семейный бюджет").fetchSemanticsNodes().isNotEmpty()
         }
@@ -195,7 +197,7 @@ class AppNavigationUiTest {
             env.manager.restore()
         }
         show()
-        continueAsGuest()
+        openExistingBudgetSetup()
         compose.onNodeWithTag("budget_setup_name").performScrollTo().performTextReplacement("Поездка")
         closeSoftKeyboard()
         compose.onNodeWithTag("setup_cloud").performScrollTo().performClick()
@@ -210,7 +212,7 @@ class AppNavigationUiTest {
 
     @Test fun cancelingAuthenticationFromSetupKeepsDraftAndDoesNotReopenAuth() {
         show()
-        continueAsGuest()
+        openExistingBudgetSetup()
         compose.onNodeWithTag("budget_setup_name").performScrollTo().performTextReplacement("Поездка")
         closeSoftKeyboard()
         compose.onNodeWithTag("setup_cloud").performScrollTo().performClick()
@@ -223,7 +225,7 @@ class AppNavigationUiTest {
 
     @Test fun guestJoinAuthenticatesAndOpensTheInvitationPage() {
         show()
-        continueAsGuest()
+        openExistingBudgetSetup()
         compose.onNodeWithTag("setup_open_join").performScrollTo().performClick()
         compose.onNodeWithTag("auth_screen").assertIsDisplayed()
         compose.onNodeWithText("Продолжить с Google").performClick()
@@ -408,6 +410,7 @@ class AppNavigationUiTest {
         }
         env.koin.loadModules(
             listOf(
+                createFirstAccountModule,
                 module {
                     single<AppAccess> { access }
                     viewModel { EmailInputViewModel { email -> lookupEmail(email) } }
@@ -583,15 +586,15 @@ class AppNavigationUiTest {
         val tag = when (expectedRoute) {
             is AppRoute.Auth -> "auth_screen"
             AppRoute.Main -> "main_screen"
-            is AppRoute.BudgetSetup -> "budget_setup_screen"
+            AppRoute.CreateFirstAccount -> "create_first_account_screen"
             else -> error("Unexpected startup route: $expectedRoute")
         }
         compose.waitUntil(5000) { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
         compose.runOnIdle { assertEquals(listOf(expectedRoute), navigation.backStack) }
     }
 
-    private fun continueAsGuest() {
-        compose.onNodeWithText("Продолжить без авторизации").performClick()
+    private fun openExistingBudgetSetup() {
+        compose.runOnIdle { navigation.openSetup(BudgetSetupMode.Local) }
         compose.onNodeWithTag("budget_setup_screen").assertIsDisplayed()
     }
 
@@ -664,7 +667,7 @@ class AppNavigationUiTest {
 
     @Test fun explicitCloudCreationOpensAuthAndEmailOpensEmailInput() {
         show()
-        continueAsGuest()
+        openExistingBudgetSetup()
         openSetupAuth()
         compose.onNodeWithTag("auth_screen").assertIsDisplayed()
         compose.onNodeWithText("Профиль").assertDoesNotExist()
@@ -899,24 +902,31 @@ class AppNavigationUiTest {
         error.assertIsDisplayed()
     }
 
-    @Test fun guestFromConfirmationOpensLocalBudgetCreationEvenWithAnExistingBudget() {
+    @Test fun guestFromConfirmationOpensMainWithAnExistingBudget() {
         show(createdBudget = true)
         openEmailAuthenticationFromProfile()
         submitEmailPassword("new@example.test")
 
         compose.onNodeWithText("Продолжить без авторизации").performScrollTo().performClick()
-        compose.onNodeWithTag("budget_setup_screen").assertIsDisplayed()
-        compose.onNodeWithTag("setup_local").assertIsSelected()
-        assertEquals(
-            listOf(AppRoute.Main, AppRoute.Profile, AppRoute.BudgetSetup(BudgetSetupMode.Local)),
-            navigation.backStack
-        )
+        compose.onNodeWithTag("main_screen").assertIsDisplayed()
+        assertEquals(listOf(AppRoute.Main), navigation.backStack)
         assertTrue(auth.session.value is AuthSession.EmailVerificationRequired)
+    }
+
+    @Test fun guestFromConfirmationWithoutABudgetOpensFirstAccount() {
+        env.auth.session.value = AuthSession.EmailVerificationRequired(
+            AuthUser("pending", null, "pending@example.test", setOf("password"), false)
+        )
+        show(expectedRoute = null)
+        compose.waitUntil(5000) { compose.onAllNodesWithText("Проверьте\nпочту").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Продолжить без авторизации").performScrollTo().performClick()
+        compose.onNodeWithTag("create_first_account_screen").assertIsDisplayed()
+        assertEquals(listOf(AppRoute.CreateFirstAccount), navigation.backStack)
     }
 
     @Test fun guestFromConfirmationReturnsToTheBudgetDraftWithLocalStorage() {
         show()
-        continueAsGuest()
+        openExistingBudgetSetup()
         compose.onNodeWithTag("budget_setup_name").performScrollTo().performTextReplacement("Поездка")
         closeSoftKeyboard()
         openSetupAuth()
@@ -939,6 +949,7 @@ class AppNavigationUiTest {
         compose.onNodeWithText("Продолжить с email").performClick()
         compose.onNodeWithTag("email_input").performTextInput(email)
         compose.onNodeWithTag("email_submit").performScrollTo().performClick()
+        compose.waitUntil(5000) { compose.onAllNodesWithTag("password_input").fetchSemanticsNodes().isNotEmpty() }
         val password = compose.onNodeWithTag("password_input")
         password.performTextInput("example-password")
         password.performImeAction()
@@ -1031,11 +1042,11 @@ class AppNavigationUiTest {
         assertEquals(listOf(AppRoute.Main, AppRoute.Profile), navigation.backStack)
     }
 
-    @Test fun missingFirebaseConfigurationStillAllowsGuestSetup() {
+    @Test fun missingFirebaseConfigurationStillAllowsOpeningFirstAccount() {
         env.auth.session.value = AuthSession.Unavailable
         show()
-        continueAsGuest()
-        compose.onNodeWithText("Настройте свой бюджет").assertIsDisplayed()
+        compose.onNodeWithText("Продолжить без авторизации").performClick()
+        compose.onNodeWithText("Первый счёт").assertIsDisplayed()
         compose.onNodeWithText("Продолжить без авторизации").assertDoesNotExist()
         compose.onNodeWithTag("main_screen").assertDoesNotExist()
         assertEquals(0, pickerCalls)
@@ -1048,7 +1059,7 @@ class AppNavigationUiTest {
             result.await()
         }
         show()
-        continueAsGuest()
+        openExistingBudgetSetup()
         openSetupAuth()
         compose.onNodeWithText("Продолжить с Google").performClick()
         compose.waitUntil { pickerCalls == 1 }
@@ -1065,12 +1076,12 @@ class AppNavigationUiTest {
 
     @Test fun activityRecreationRetainsAuthModelAndDoesNotReloadRestoredProfile() {
         env.auth.login("owner")
-        show(expectedRoute = AppRoute.BudgetSetup(BudgetSetupMode.Local))
+        show(expectedRoute = AppRoute.CreateFirstAccount)
         compose.waitUntil { profileCalls == 1 }
         val originalModel = authModel
         compose.activityRule.scenario.recreate()
         compose.setContent(hostContent)
-        compose.onNodeWithTag("budget_setup_screen").assertIsDisplayed()
+        compose.onNodeWithTag("create_first_account_screen").assertIsDisplayed()
         assertSame(originalModel, authModel)
         assertEquals(1, authModelsCreated)
         assertEquals(1, profileCalls)
@@ -1212,25 +1223,43 @@ class AppNavigationUiTest {
         compose.onNodeWithTag("email_input").assertIsDisplayed()
     }
 
-    @Test fun coldLaunchOffersAuthAndGuestCanCreateBudget() {
+    @Test fun coldLaunchGuestCanFillFirstAccountFormWithoutCreatingABudget() {
         show()
         assertEquals(listOf(AppRoute.Auth()), navigation.backStack)
         compose.onNodeWithText("Продолжить без авторизации").performClick()
-        compose.onNodeWithText("Настройте свой бюджет").assertIsDisplayed()
-        compose.onNodeWithText("Продолжить без авторизации").assertDoesNotExist()
-        compose.onNodeWithText("Профиль").assertDoesNotExist()
-        assertEquals(AppRoute.BudgetSetup(BudgetSetupMode.Local), navigation.backStack.last())
-        compose.onNodeWithTag("budget_setup_balance").performScrollTo().performTextReplacement("123,45")
+        compose.onNodeWithTag("create_first_account_screen").assertIsDisplayed()
+        assertEquals(listOf(AppRoute.CreateFirstAccount), navigation.backStack)
+
+        val name = compose.onNodeWithTag("first_account_name")
+        val amount = compose.onNodeWithTag("first_account_amount")
+        val currency = compose.onNodeWithTag("first_account_currency")
+        name.performScrollTo().performTextReplacement("Наличные")
+        amount.performScrollTo().performTextReplacement("12,")
         closeSoftKeyboard()
-        compose.onNodeWithText("Создать бюджет").performScrollTo().performClick()
-        compose.waitUntil(5000) { compose.onAllNodesWithTag("main_screen").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("tab_Dashboard").assertIsSelected()
-        compose.onNodeWithTag("budget_setup_screen").assertDoesNotExist()
-        assertEquals(listOf(AppRoute.Main), navigation.backStack)
-        compose.runOnIdle { navigation.back() }
-        compose.onNodeWithTag("main_screen").assertIsDisplayed()
-        assertEquals(0, pickerCalls)
+
+        currency.performScrollTo().performClick()
+        compose.onNodeWithText("Казахстанский тенге · KZT").performScrollTo().performClick()
+        currency.assertTextContains("Казахстанский тенге · KZT")
+        compose.onNodeWithText("₸", useUnmergedTree = true).assertExists()
+        currency.performClick()
+        compose.onNodeWithText("Отмена").performScrollTo().performClick()
+        currency.assertTextContains("Казахстанский тенге · KZT")
+
+        compose.onNodeWithText("Создать счёт").performScrollTo().performClick()
+        name.assertTextContains("Наличные")
+        amount.assertTextContains("12,")
+        assertEquals(listOf(AppRoute.CreateFirstAccount), navigation.backStack)
+        compose.onNodeWithTag("main_screen").assertDoesNotExist()
         assertTrue(env.server.creations.isEmpty())
+    }
+
+    @Test fun googleLoginWithoutReadyBudgetOpensFirstAccount() {
+        env.server.budgetExists = false
+        show()
+        compose.onNodeWithText("Продолжить с Google").performClick()
+        compose.waitUntil(5000) { navigation.backStack.toList() == listOf(AppRoute.CreateFirstAccount) }
+        compose.onNodeWithTag("create_first_account_screen").assertIsDisplayed()
+        assertEquals(1, pickerCalls)
     }
 
     @Test fun offlineProfileOpensSharedSetupAndBackKeepsSelectedBudget() {
@@ -1299,7 +1328,7 @@ class AppNavigationUiTest {
     @Test fun localSetupRotationRetainsInput() {
         val restoration = StateRestorationTester(compose)
         show(restoration = restoration)
-        continueAsGuest()
+        openExistingBudgetSetup()
         compose.onNodeWithTag("budget_setup_balance").performScrollTo().performTextReplacement("456,78")
         restoration.emulateSavedInstanceStateRestore()
         compose.onNodeWithText("456,78").assertIsDisplayed()
@@ -1308,10 +1337,10 @@ class AppNavigationUiTest {
         compose.onNodeWithTag("main_screen").assertDoesNotExist()
     }
 
-    @Test fun GoogleLoginWithoutReadyBudgetOpensCloudSetupAndCreatesBudget() {
+    @Test fun googleLoginFromExistingSetupResumesCloudSetupAndCreatesBudget() {
         env.server.budgetExists = false
         show()
-        continueAsGuest()
+        openExistingBudgetSetup()
         openSetupAuth()
         compose.onNodeWithText("Продолжить с Google").performClick()
         compose.waitUntil(5000) { compose.onAllNodesWithText("Название бюджета").fetchSemanticsNodes().isNotEmpty() }
@@ -1327,9 +1356,10 @@ class AppNavigationUiTest {
         assertEquals(1, pickerCalls)
     }
 
-    @Test fun restoredGoogleAccountSelectsExistingCloudBudgetBeforeMain() {
+    @Test fun restoredGoogleAccountCanSelectCloudBudgetInExistingSetup() {
         env.auth.login("owner")
-        show(expectedRoute = AppRoute.BudgetSetup(BudgetSetupMode.Local))
+        show(expectedRoute = AppRoute.CreateFirstAccount)
+        openExistingBudgetSetup()
         compose.onNodeWithText("Выберите бюджет").performScrollTo().performClick()
         compose.waitUntil(5000) {
             compose.onAllNodesWithText("Тестовый бюджет · Владелец").fetchSemanticsNodes().isNotEmpty()
@@ -1343,7 +1373,8 @@ class AppNavigationUiTest {
 
     @Test fun offlineSetupIsImmediateAndGrantPreservesDraft() {
         access.revoke()
-        show(expectedRoute = AppRoute.BudgetSetup(BudgetSetupMode.Local))
+        show(expectedRoute = AppRoute.CreateFirstAccount)
+        openExistingBudgetSetup()
         compose.onNodeWithTag("auth_screen").assertDoesNotExist()
         compose.onNodeWithTag("setup_cloud").assertDoesNotExist()
         compose.onNodeWithTag("budget_setup_name").performScrollTo().performTextReplacement("Поездка")

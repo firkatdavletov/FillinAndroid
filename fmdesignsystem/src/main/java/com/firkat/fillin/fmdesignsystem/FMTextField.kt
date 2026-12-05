@@ -31,7 +31,8 @@ fun FMTextField(
     enabled: Boolean = true,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
-    visualTransformation: VisualTransformation = VisualTransformation.None
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    suffix: (@Composable () -> Unit)? = null
 ) {
     val colors = FMTheme.colors
     val dimensions = FMTheme.dimensions
@@ -51,6 +52,7 @@ fun FMTextField(
                 .heightIn(min = dimensions.actionMinHeight)
                 .semantics { contentDescription = label },
             placeholder = { Text(placeholder) },
+            suffix = suffix,
             singleLine = true,
             enabled = enabled,
             isError = error != null,

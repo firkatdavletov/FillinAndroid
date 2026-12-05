@@ -14,7 +14,7 @@ internal sealed interface LaunchDestination {
     data object Main : LaunchDestination
     data object Auth : LaunchDestination
     data class EmailConfirmation(val email: String) : LaunchDestination
-    data object BudgetSetup : LaunchDestination
+    data object CreateFirstAccount : LaunchDestination
 }
 
 internal data class LaunchEffect(
@@ -54,12 +54,12 @@ class LaunchViewModel(
                     LaunchDestination.EmailConfirmation(session.user.email.orEmpty())
                 status is ActiveBudgetCheck.Status.Failed -> LaunchDestination.Auth
                 status is ActiveBudgetCheck.Status.Checked && status.budgetReady -> LaunchDestination.Main
-                !canOfferInitialAuth -> LaunchDestination.BudgetSetup
+                !canOfferInitialAuth -> LaunchDestination.CreateFirstAccount
                 session == AuthSession.Loading -> return@collect
-                session is AuthSession.Authenticated -> LaunchDestination.BudgetSetup
+                session is AuthSession.Authenticated -> LaunchDestination.CreateFirstAccount
                 else -> LaunchDestination.Auth
             }
-            if (destination == LaunchDestination.Main || destination == LaunchDestination.BudgetSetup) {
+            if (destination == LaunchDestination.Main || destination == LaunchDestination.CreateFirstAccount) {
                 canOfferInitialAuth = false
             }
             launchEffects.emit(LaunchEffect(destination, status))

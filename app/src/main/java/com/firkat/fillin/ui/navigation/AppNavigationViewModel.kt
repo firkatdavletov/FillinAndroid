@@ -107,13 +107,14 @@ class AppNavigationViewModel(
                             it != AppRoute.Categories &&
                             it != AppRoute.Profile &&
                             it != AppRoute.Main &&
+                            it != AppRoute.CreateFirstAccount &&
                             !it.isBudgetSetup() &&
                             it !is AppRoute.ForecastDetails &&
                             it !is AppRoute.DailyLimitDetails
                         )
             }
         if (firstRestricted == 0) {
-            if (budgetReady) openMain() else openSetup(BudgetSetupMode.Local)
+            if (budgetReady) openMain() else openFirstAccount()
         } else if (firstRestricted > 0) {
             while (entries.size > firstRestricted) entries.removeAt(entries.lastIndex)
         }
@@ -301,11 +302,11 @@ class AppNavigationViewModel(
         }
         when (destination) {
             LaunchDestination.Main -> openMain()
-            LaunchDestination.BudgetSetup -> openSetup(BudgetSetupMode.Local)
+            LaunchDestination.CreateFirstAccount -> openFirstAccount()
             LaunchDestination.Auth, is LaunchDestination.EmailConfirmation -> when {
                 cloudAllowed -> replaceWith(AppRoute.Auth(confirmation?.email))
                 budgetReady -> openMain()
-                else -> openSetup(BudgetSetupMode.Local)
+                else -> openFirstAccount()
             }
         }
     }
@@ -331,8 +332,10 @@ class AppNavigationViewModel(
             }
 
             first && authenticated && (accountChanged || route is AppRoute.Auth) -> {
-                if (budgetReady) openMain() else openSetup(BudgetSetupMode.Local)
+                if (budgetReady) openMain() else openFirstAccount()
             }
+
+            budgetReady && route == AppRoute.CreateFirstAccount -> openMain()
 
             budgetReady && !setupFromProfile && route.isBudgetSetup() && setupAuth == null -> budgetChosen()
 
@@ -595,14 +598,16 @@ class AppNavigationViewModel(
             if (entries.size > 1) entries.removeAt(entries.lastIndex)
             return
         }
-        if (budgetReady) openMain() else openSetup(BudgetSetupMode.Local)
+        if (budgetReady) openMain() else openFirstAccount()
     }
 
-    internal fun continueToBudgetCreation(): Boolean {
+    internal fun continueAsGuestFromConfirmation(): Boolean {
         if (entries.lastOrNull() !is AppRoute.Auth) return false
-        setupActive = true
+        if (!setupActive || setupAuth == null) {
+            continueAsGuest()
+            return false
+        }
         setupAuth = null
-        setupFromProfile = setupFromProfile || AppRoute.Profile in entries
         showSetupRoot(AppRoute.BudgetSetup(BudgetSetupMode.Local))
         return true
     }
@@ -618,7 +623,7 @@ class AppNavigationViewModel(
             resumeSetup()
             return
         }
-        if (budgetReady) openMain() else openSetup(BudgetSetupMode.Cloud)
+        if (budgetReady) openMain() else openFirstAccount()
     }
 
     fun back() {
@@ -638,6 +643,12 @@ class AppNavigationViewModel(
         clearSetup()
         setupActive = true
         replaceWith(AppRoute.BudgetSetup(mode))
+    }
+
+    private fun openFirstAccount() {
+        if (entries.lastOrNull() == AppRoute.CreateFirstAccount) return
+        clearSetup()
+        replaceWith(AppRoute.CreateFirstAccount)
     }
 
     internal fun openMain() {

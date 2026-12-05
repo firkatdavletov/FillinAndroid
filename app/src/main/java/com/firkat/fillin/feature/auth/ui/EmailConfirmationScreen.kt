@@ -64,7 +64,7 @@ internal fun EmailConfirmationScreen(
             viewModel.effects.collect { effect ->
                 when (effect) {
                     EmailConfirmationEffect.OpenAccount -> continueWithAccount()
-                    EmailConfirmationEffect.OpenBudgetCreation -> continueAsGuest()
+                    EmailConfirmationEffect.ContinueAsGuest -> continueAsGuest()
                     EmailConfirmationEffect.EmailStillUnverified -> snackbar.showSnackbar(
                         message = resources.getString(R.string.email_still_unverified),
                         type = FMSnackbarType.Error

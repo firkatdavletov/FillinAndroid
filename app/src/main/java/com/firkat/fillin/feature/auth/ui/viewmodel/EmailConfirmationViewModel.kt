@@ -18,7 +18,7 @@ internal enum class EmailConfirmationRequest { Check, Resend }
 
 internal sealed interface EmailConfirmationEffect {
     data object OpenAccount : EmailConfirmationEffect
-    data object OpenBudgetCreation : EmailConfirmationEffect
+    data object ContinueAsGuest : EmailConfirmationEffect
     data object EmailStillUnverified : EmailConfirmationEffect
     data class ShowError(val error: AuthError) : EmailConfirmationEffect
 }
@@ -51,7 +51,7 @@ internal class EmailConfirmationViewModel(private val repository: AuthRepository
 
     fun onContinueAsGuest() {
         if (state.value.request == null) {
-            effectChannel.trySend(EmailConfirmationEffect.OpenBudgetCreation)
+            effectChannel.trySend(EmailConfirmationEffect.ContinueAsGuest)
         }
     }
 

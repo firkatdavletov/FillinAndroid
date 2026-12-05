@@ -25,6 +25,7 @@ import com.firkat.fillin.feature.budgetsetup.domain.ActiveBudgetCheck
 import com.firkat.fillin.feature.budgetsetup.domain.ActiveBudgetReadiness
 import com.firkat.fillin.feature.budgetsetup.domain.LocalBudgetRestorer
 import com.firkat.fillin.feature.budgettransfer.di.budgetTransferModule
+import com.firkat.fillin.feature.createfirstaccount.di.createFirstAccountModule
 import com.firkat.fillin.feature.launch.di.launchModule
 import com.firkat.fillin.feature.operationhistory.data.remote.OperationSyncApi
 import com.firkat.fillin.feature.operationhistory.data.sync.AndroidOperationConnectivity
@@ -63,6 +64,7 @@ val appModule =
             budgetModule,
             budgetConnectionModule,
             budgetTransferModule,
+            createFirstAccountModule,
             launchModule,
             profileModule
         )
