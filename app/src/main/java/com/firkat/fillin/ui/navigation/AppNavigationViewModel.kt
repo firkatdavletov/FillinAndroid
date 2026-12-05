@@ -319,6 +319,8 @@ class AppNavigationViewModel(
     ) {
         val route = entries.last()
         when {
+            budgetReady && route is AppRoute.CreateFirstAccount -> onFirstAccountCreated(route)
+
             first && setupActive -> {
                 if (authenticated && setupAuth != null && cloudAllowed) {
                     resumeSetup()
@@ -335,8 +337,6 @@ class AppNavigationViewModel(
             first && authenticated && (accountChanged || route is AppRoute.Auth) -> {
                 if (budgetReady) openMain() else openFirstAccountFromCurrentScreen()
             }
-
-            budgetReady && route is AppRoute.CreateFirstAccount -> openMain()
 
             budgetReady && !setupFromProfile && route.isBudgetSetup() && setupAuth == null -> budgetChosen()
 
@@ -669,6 +669,14 @@ class AppNavigationViewModel(
         if (entries.lastOrNull() == source && source.sourceScreen == FirstAccountSourceScreen.Launch) {
             replaceWith(AppRoute.Auth())
         }
+    }
+
+    internal fun onFirstAccountCreated(
+        source: AppRoute.CreateFirstAccount
+    ) {
+        if (entries.lastOrNull() !== source) return
+        budgetChosen()
+        budgetCheck.recheckAfterSetup()
     }
 
     internal fun openMain() {

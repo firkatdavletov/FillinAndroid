@@ -80,10 +80,13 @@ import com.firkat.fillin.feature.auth.ui.viewmodel.PasswordFormViewModel
 import com.firkat.fillin.feature.budgetconnection.BudgetConnectionDeviceTest
 import com.firkat.fillin.feature.budgetconnection.ui.BudgetConnectionViewModel
 import com.firkat.fillin.feature.budgetprofile.data.BudgetDatabaseFactory
+import com.firkat.fillin.feature.budgetprofile.domain.BudgetProfileKind
 import com.firkat.fillin.feature.budgetsetup.data.RoomActiveBudgetReadiness
+import com.firkat.fillin.feature.budgetsetup.data.RoomLocalBudgetCreator
 import com.firkat.fillin.feature.budgetsetup.data.RoomLocalBudgetRestorer
 import com.firkat.fillin.feature.budgetsetup.domain.ActiveBudgetCheck
 import com.firkat.fillin.feature.budgetsetup.domain.BudgetSetupMode
+import com.firkat.fillin.feature.budgetsetup.domain.LocalBudgetCreator
 import com.firkat.fillin.feature.categories.domain.model.CategoryKind
 import com.firkat.fillin.feature.createfirstaccount.di.createFirstAccountModule
 import com.firkat.fillin.feature.createfirstaccount.ui.FirstAccountSourceScreen
@@ -101,6 +104,7 @@ import com.firkat.fillin.feature.plannedoperations.domain.model.PlannedOperation
 import com.firkat.fillin.feature.plannedoperations.domain.model.PlannedOperationsFilter
 import com.firkat.fillin.feature.plannedoperations.domain.repository.PlannedOperationsRepository
 import com.firkat.fillin.feature.sync.data.CloudBudgetSession
+import com.firkat.fillin.feature.sync.data.SyncBudgetSettings
 import com.firkat.fillin.ui.theme.FillinTheme
 import java.time.LocalDate
 import junit.framework.TestCase.assertEquals
@@ -116,6 +120,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
@@ -399,8 +404,11 @@ class AppNavigationUiTest {
         createdBudget: Boolean = false,
         restoration: StateRestorationTester? = null,
         fontScale: Float = 1f,
-        expectedRoute: AppRoute? = if (createdBudget) AppRoute.Main else AppRoute.Auth()
+        expectedRoute: AppRoute? = if (createdBudget) AppRoute.Main else AppRoute.Auth(),
+        environment: BudgetConnectionDeviceTest.Environment? = null
     ) {
+        val auth = environment?.auth ?: this.auth
+        val env = environment ?: this.env
         compose.runOnUiThread {
             compose.activity.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
@@ -416,6 +424,15 @@ class AppNavigationUiTest {
                 createFirstAccountModule,
                 module {
                     single<AppAccess> { access }
+                    single<LocalBudgetCreator> {
+                        RoomLocalBudgetCreator(
+                            auth,
+                            env.registry,
+                            env.manager,
+                            BudgetDatabaseFactory(env.context),
+                            get()
+                        )
+                    }
                     viewModel { EmailInputViewModel { email -> lookupEmail(email) } }
                     viewModel { parameters ->
                         PasswordFormViewModel(parameters.get(), parameters.get(), auth) { email ->
@@ -463,13 +480,7 @@ class AppNavigationUiTest {
                     viewModel {
                         com.firkat.fillin.feature.budgetsetup.ui.BudgetSetupViewModel(
                             auth, env.connection, env.creation,
-                            com.firkat.fillin.feature.budgetsetup.data.RoomLocalBudgetCreator(
-                                auth,
-                                env.registry,
-                                env.manager,
-                                BudgetDatabaseFactory(env.context),
-                                env.koin.get()
-                            ),
+                            get<LocalBudgetCreator>(),
                             env.sharing, get(), dispatcher = Dispatchers.IO, access = access, localCount = env.registry.observeLocalCount()
                         )
                     }
@@ -601,10 +612,14 @@ class AppNavigationUiTest {
         compose.onNodeWithTag("budget_setup_screen").assertIsDisplayed()
     }
 
-    @After fun cleanup() {
+    private fun detachHost() {
         compose.activityRule.scenario.onActivity { it.setContentView(android.widget.FrameLayout(it)) }
         compose.waitForIdle()
         compose.activityRule.scenario.onActivity { it.viewModelStore.clear() }
+    }
+
+    @After fun cleanup() {
+        detachHost()
         env.close()
     }
 
@@ -1244,19 +1259,18 @@ class AppNavigationUiTest {
         assertEquals(listOf(firstAccountFromAuth), navigation.backStack)
     }
 
-    @Test fun coldLaunchGuestCanFillFirstAccountFormWithoutCreatingABudget() {
+    @Test fun coldLaunchGuestCreatesFirstAccountAndReopensTheSavedBudget() {
         show()
         assertEquals(listOf(AppRoute.Auth()), navigation.backStack)
         compose.onNodeWithText("Продолжить без авторизации").performClick()
         compose.onNodeWithTag("create_first_account_screen").assertIsDisplayed()
-        compose.onNodeWithText("Сменить аккаунт").assertDoesNotExist()
         assertEquals(listOf(firstAccountFromAuth), navigation.backStack)
 
         val name = compose.onNodeWithTag("first_account_name")
         val amount = compose.onNodeWithTag("first_account_amount")
         val currency = compose.onNodeWithTag("first_account_currency")
         name.performScrollTo().performTextReplacement("Наличные")
-        amount.performScrollTo().performTextReplacement("12,")
+        amount.performScrollTo().performTextReplacement("1\u202F250,50")
         closeSoftKeyboard()
 
         currency.performScrollTo().performClick()
@@ -1268,11 +1282,41 @@ class AppNavigationUiTest {
         currency.assertTextContains("Казахстанский тенге · KZT")
 
         compose.onNodeWithText("Создать счёт").performScrollTo().performClick()
-        name.assertTextContains("Наличные")
-        amount.assertTextContains("12,")
-        assertEquals(listOf(firstAccountFromAuth), navigation.backStack)
-        compose.onNodeWithTag("main_screen").assertDoesNotExist()
+        compose.waitUntil(5000) { compose.onAllNodesWithTag("main_screen").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("tab_Dashboard").assertIsSelected()
+        assertEquals(listOf(AppRoute.Main), navigation.backStack)
+
+        val profile = runBlocking {
+            env.registry.selected(null).also { saved ->
+                assertEquals("Наличные", saved.name)
+                assertEquals(BudgetProfileKind.LOCAL, saved.kind)
+                env.database(saved) { db ->
+                    val content = requireNotNull(db.budget().content())
+                    assertTrue(content.sync.localReady)
+                    assertEquals("KZT", content.sync.currency)
+                    val payload = content.records.single { it.kind == "BUDGET_SETTINGS" }.payload
+                    val settings = env.koin.get<Json>().decodeFromString<SyncBudgetSettings>(payload)
+                    assertEquals("1250.50", settings.openingBalance)
+                }
+            }
+        }
         assertTrue(env.server.creations.isEmpty())
+
+        detachHost()
+        compose.activityRule.scenario.recreate()
+        BudgetConnectionDeviceTest.Environment(
+            registryName = env.registryName,
+            backend = env.backend,
+            deleteOnClose = false
+        ).use { restarted ->
+            try {
+                show(expectedRoute = AppRoute.Main, environment = restarted)
+                compose.onNodeWithTag("tab_Dashboard").assertIsSelected()
+                assertEquals(profile.id, restarted.manager.active.value?.profile?.id)
+            } finally {
+                detachHost()
+            }
+        }
     }
 
     @Test fun googleLoginWithoutReadyBudgetOpensFirstAccount() {

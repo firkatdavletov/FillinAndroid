@@ -462,13 +462,37 @@ class AppNavigationViewModelTest {
         model.onLaunchShown()
         runCurrent()
         model.continueAsGuest()
-        assertEquals(firstAccountFromAuth, model.backStack.last())
+        val source = model.backStack.last() as AppRoute.CreateFirstAccount
+        assertEquals(firstAccountFromAuth, source)
         model.continueAsGuest()
         assertEquals(1, model.backStack.size)
+        model.selectMainDestination(AppDestination.History)
         ready.value = true
         runCurrent()
         model.back()
         assertEquals(listOf(AppRoute.Main), model.backStack)
+        assertEquals(AppDestination.Dashboard, model.mainDestination)
+        model.selectMainDestination(AppDestination.History)
+        model.onFirstAccountCreated(source)
+        assertEquals(AppDestination.History, model.mainDestination)
+    }
+
+    @Test fun `creation callback opens Dashboard before budget readiness arrives`() = runTest {
+        val ready = MutableStateFlow(false)
+        val model = model(FakeAuth(), ready) { false }
+        model.onLaunchShown()
+        runCurrent()
+        model.continueAsGuest()
+        val source = model.backStack.last() as AppRoute.CreateFirstAccount
+        model.selectMainDestination(AppDestination.History)
+
+        model.onFirstAccountCreated(source)
+        assertEquals(listOf(AppRoute.Main), model.backStack)
+        assertEquals(AppDestination.Dashboard, model.mainDestination)
+        ready.value = true
+        runCurrent()
+        assertEquals(listOf(AppRoute.Main), model.backStack)
+        assertEquals(AppDestination.Dashboard, model.mainDestination)
     }
 
     @Test fun `authenticated user without a budget starts at first account`() = runTest {

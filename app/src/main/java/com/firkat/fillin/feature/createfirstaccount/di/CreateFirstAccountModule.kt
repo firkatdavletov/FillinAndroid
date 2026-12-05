@@ -5,5 +5,5 @@ import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 
 internal val createFirstAccountModule = module {
-    viewModel { CreateFirstAccountViewModel() }
+    viewModel { CreateFirstAccountViewModel(get()) }
 }

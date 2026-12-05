@@ -40,7 +40,9 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -59,6 +61,8 @@ import com.firkat.fillin.feature.budgetprofile.domain.BudgetCurrency
 import com.firkat.fillin.fmdesignsystem.FMBottomSheet
 import com.firkat.fillin.fmdesignsystem.FMOutlinedButton
 import com.firkat.fillin.fmdesignsystem.FMPrimaryButton
+import com.firkat.fillin.fmdesignsystem.FMSnackbar
+import com.firkat.fillin.fmdesignsystem.FMSnackbarType
 import com.firkat.fillin.fmdesignsystem.FMTextButton
 import com.firkat.fillin.fmdesignsystem.FMTextField
 import com.firkat.fillin.fmdesignsystem.FMTheme
@@ -71,14 +75,21 @@ import org.koin.compose.viewmodel.koinViewModel
 internal fun CreateFirstAccountScreen(
     sourceScreen: FirstAccountSourceScreen,
     onSwitchAccount: () -> Unit,
+    onAccountCreated: () -> Unit,
     viewModel: CreateFirstAccountViewModel = koinViewModel()
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
     val switchAccount by rememberUpdatedState(onSwitchAccount)
+    val accountCreated by rememberUpdatedState(onAccountCreated)
     LaunchedEffect(viewModel, lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            viewModel.switchAccountEvents.collect { switchAccount() }
+            viewModel.events.collect { event ->
+                when (event) {
+                    CreateFirstAccountEvent.SwitchAccount -> if (!viewModel.state.value.isSaving) switchAccount()
+                    CreateFirstAccountEvent.OpenHome -> accountCreated()
+                }
+            }
         }
     }
     CreateFirstAccountContent(
@@ -117,6 +128,14 @@ private fun CreateFirstAccountContent(
                     name = state.name,
                     currency = state.currency,
                     amount = state.amount,
+                    nameError = if (state.nameInvalid) stringResource(R.string.first_account_name_error) else null,
+                    amountError = if (state.amountInvalid) {
+                        stringResource(R.string.first_account_amount_error)
+                    } else {
+                        null
+                    },
+                    saveError = state.saveError?.let { stringResource(it) },
+                    isSaving = state.isSaving,
                     spacing = if (wide) dimensions.spaceLarge else dimensions.spaceMedium,
                     onNameChanged = { onAction(CreateFirstAccountAction.NameChanged(it)) },
                     onAmountChanged = { onAction(CreateFirstAccountAction.AmountChanged(it)) },
@@ -224,8 +243,7 @@ private fun AccountBalanceCard(
     val colors = FMTheme.colors
     val typography = FMTheme.typography
     val displayAmount = remember(amount) {
-        val normalized = amount.trim().filterNot { it.isWhitespace() }.replace(',', '.')
-        val number = normalized.takeUnless { 'e' in it || 'E' in it }?.toBigDecimalOrNull()
+        val number = normalizeFirstAccountAmount(amount)?.toBigDecimalOrNull()
         if (number == null) {
             amount.ifBlank { "0,00" }
         } else {
@@ -283,6 +301,10 @@ private fun AccountForm(
     name: String,
     currency: BudgetCurrency,
     amount: String,
+    nameError: String?,
+    amountError: String?,
+    saveError: String?,
+    isSaving: Boolean,
     spacing: Dp,
     onNameChanged: (String) -> Unit,
     onAmountChanged: (String) -> Unit,
@@ -298,6 +320,8 @@ private fun AccountForm(
             onValueChange = onNameChanged,
             label = stringResource(R.string.first_account_name),
             placeholder = stringResource(R.string.first_account_name_hint),
+            error = nameError,
+            enabled = !isSaving,
             inputModifier = Modifier.testTag("first_account_name")
         )
         Column(verticalArrangement = Arrangement.spacedBy(FMTheme.dimensions.spaceSmall)) {
@@ -313,6 +337,7 @@ private fun AccountForm(
                     onCurrencyClick()
                 },
                 modifier = Modifier.fillMaxWidth().testTag("first_account_currency"),
+                enabled = !isSaving,
                 trailingIcon = {
                     Icon(
                         imageVector = Icons.Default.KeyboardArrowDown,
@@ -327,21 +352,35 @@ private fun AccountForm(
             onValueChange = onAmountChanged,
             label = stringResource(R.string.first_account_amount),
             placeholder = stringResource(R.string.first_account_amount_hint),
+            error = amountError,
+            enabled = !isSaving,
             inputModifier = Modifier.testTag("first_account_amount"),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             suffix = { Text(text = currency.symbol, color = FMTheme.colors.textMuted) }
         )
+        if (saveError != null) {
+            FMSnackbar(
+                message = saveError,
+                type = FMSnackbarType.Error,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+            )
+        }
         FMPrimaryButton(
             text = stringResource(R.string.first_account_submit),
-            onClick = onCreateClick,
+            onClick = {
+                focusManager.clearFocus()
+                onCreateClick()
+            },
             modifier = Modifier.fillMaxWidth(),
+            isLoading = isSaving,
             trailingIcon = { Icon(imageVector = Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null) }
         )
         if (onSwitchAccountClick != null) {
             FMOutlinedButton(
                 text = stringResource(R.string.first_account_switch_account),
                 onClick = onSwitchAccountClick,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !isSaving
             )
         }
     }
@@ -423,6 +462,43 @@ private fun FilledFirstAccountPreview() {
             currency = BudgetCurrency.KZT
         ),
         showSwitchAccount = false,
+        onAction = {}
+    )
+}
+
+@Preview(name = "Saving", widthDp = 390, heightDp = 820, locale = "ru")
+@Preview(name = "Saving at night", widthDp = 390, heightDp = 820, locale = "ru", uiMode = UI_MODE_NIGHT_YES)
+@Composable
+private fun SavingFirstAccountPreview() {
+    CreateFirstAccountContent(
+        state = CreateFirstAccountState(name = "Наличные", amount = "1250,50", isSaving = true),
+        showSwitchAccount = true,
+        onAction = {}
+    )
+}
+
+@Preview(name = "Input errors", widthDp = 390, heightDp = 820, locale = "ru")
+@Preview(name = "Input errors at night", widthDp = 390, heightDp = 820, locale = "ru", uiMode = UI_MODE_NIGHT_YES)
+@Composable
+private fun InvalidFirstAccountPreview() {
+    CreateFirstAccountContent(
+        state = CreateFirstAccountState(amount = "12,345", nameInvalid = true, amountInvalid = true),
+        showSwitchAccount = true,
+        onAction = {}
+    )
+}
+
+@Preview(name = "Save error", widthDp = 390, heightDp = 820, locale = "ru")
+@Preview(name = "Save error at night", widthDp = 390, heightDp = 820, locale = "ru", uiMode = UI_MODE_NIGHT_YES)
+@Composable
+private fun FirstAccountSaveErrorPreview() {
+    CreateFirstAccountContent(
+        state = CreateFirstAccountState(
+            name = "Наличные",
+            amount = "1250,50",
+            saveError = R.string.first_account_save_error
+        ),
+        showSwitchAccount = true,
         onAction = {}
     )
 }

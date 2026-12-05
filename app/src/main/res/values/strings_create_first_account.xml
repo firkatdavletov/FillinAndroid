@@ -14,6 +14,10 @@
     <string name="first_account_amount_hint" translatable="false">0</string>
     <string name="first_account_submit">Создать счёт</string>
     <string name="first_account_switch_account">Сменить аккаунт</string>
+    <string name="first_account_name_error">Укажите название счёта длиной от 1 до 80 символов.</string>
+    <string name="first_account_amount_error">Введите сумму с точностью до двух знаков и не более 17 цифр до запятой.</string>
+    <string name="first_account_save_error">Не удалось сохранить счёт на устройстве. Повторите попытку.</string>
+    <string name="first_account_auth_changed">Аккаунт изменился. Повторите попытку с текущим аккаунтом.</string>
     <string name="first_account_preview_name">Мой счёт</string>
     <string name="first_account_preview_balance">Начальный баланс</string>
     <string name="first_account_preview_amount">%1$s %2$s</string>

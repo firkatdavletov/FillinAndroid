@@ -556,7 +556,8 @@ fun FillinNavHost(
             entry<AppRoute.CreateFirstAccount> { route ->
                 CreateFirstAccountScreen(
                     sourceScreen = route.sourceScreen,
-                    onSwitchAccount = { navigation.switchAccountFromFirstAccount(route) }
+                    onSwitchAccount = { navigation.switchAccountFromFirstAccount(route) },
+                    onAccountCreated = { navigation.onFirstAccountCreated(route) }
                 )
             }
             entry<AppRoute.BudgetSetup>(metadata = metadata { put(SetupPageKey, SetupPage.Create) }) { route ->
