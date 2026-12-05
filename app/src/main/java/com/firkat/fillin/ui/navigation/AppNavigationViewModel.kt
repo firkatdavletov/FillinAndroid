@@ -578,6 +578,15 @@ class AppNavigationViewModel(
         if (budgetReady) openMain() else openSetup(BudgetSetupMode.Local)
     }
 
+    internal fun continueToBudgetCreation(): Boolean {
+        if (entries.lastOrNull() != AppRoute.Auth) return false
+        setupActive = true
+        setupAuth = null
+        setupFromProfile = setupFromProfile || AppRoute.Profile in entries
+        showSetupRoot(AppRoute.BudgetSetup(BudgetSetupMode.Local))
+        return true
+    }
+
     fun continueWithAccount() {
         if (entries.lastOrNull() != AppRoute.Auth ||
             checkedSession != auth.session.value ||

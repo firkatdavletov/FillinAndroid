@@ -19,7 +19,8 @@ import com.firkat.fillin.ui.navigation.slideNavigation
 @Composable
 internal fun AuthenticationFlow(
     onContinueAsGuest: () -> Unit,
-    onContinueWithAccount: () -> Unit
+    onContinueWithAccount: () -> Unit,
+    onCreateBudgetAsGuest: () -> Unit
 ) {
     val backStack = rememberNavBackStack(AuthWelcome)
     val popAuthStep: () -> Unit = {
@@ -67,7 +68,8 @@ internal fun AuthenticationFlow(
                     email = route.email,
                     mode = route.mode,
                     onBack = popAuthStep,
-                    onEmailConfirmationRequired = { openEmailConfirmation(route, route.email) }
+                    onEmailConfirmationRequired = { openEmailConfirmation(route, route.email) },
+                    onAuthenticated = { if (backStack.lastOrNull() == route) onContinueWithAccount() }
                 )
             }
             entry<AuthRegistration> { route ->
@@ -75,13 +77,16 @@ internal fun AuthenticationFlow(
                     email = route.email,
                     mode = PasswordFormMode.Registration,
                     onBack = popAuthStep,
-                    onEmailConfirmationRequired = { openEmailConfirmation(route, route.email) }
+                    onEmailConfirmationRequired = { openEmailConfirmation(route, route.email) },
+                    onAuthenticated = { if (backStack.lastOrNull() == route) onContinueWithAccount() }
                 )
             }
             entry<AuthEmailConfirmation> { route ->
                 EmailConfirmationScreen(
                     email = route.email,
-                    onBack = popAuthStep
+                    onBack = popAuthStep,
+                    onAuthenticated = { if (backStack.lastOrNull() == route) onContinueWithAccount() },
+                    onContinueAsGuest = { if (backStack.lastOrNull() == route) onCreateBudgetAsGuest() }
                 )
             }
         }

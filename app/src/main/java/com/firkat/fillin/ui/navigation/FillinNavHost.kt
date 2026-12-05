@@ -544,7 +544,12 @@ fun FillinNavHost(
             entry<AppRoute.Auth> {
                 AuthenticationFlow(
                     onContinueAsGuest = navigation::continueAsGuest,
-                    onContinueWithAccount = navigation::continueWithAccount
+                    onContinueWithAccount = navigation::continueWithAccount,
+                    onCreateBudgetAsGuest = {
+                        if (navigation.continueToBudgetCreation()) {
+                            setup.onAction(BudgetSetupAction.StorageChanged(BudgetSetupMode.Local))
+                        }
+                    }
                 )
             }
             entry<AppRoute.BudgetSetup>(metadata = metadata { put(SetupPageKey, SetupPage.Create) }) { route ->

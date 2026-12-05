@@ -142,6 +142,7 @@ class AppNavigationUiTest {
     private var lookupEmail: suspend (String) -> Boolean = { false }
     private var signInAction: suspend () -> Unit = { env.auth.login("owner") }
     private var emailSignInAction: suspend (String) -> Unit = { throw AuthFailure(AuthError.InvalidCredential) }
+    private var reloadUserAction: suspend () -> Unit = {}
     private var sendVerificationAction: suspend () -> Unit = {}
     private var launcher = GoogleSignInLauncher {
         pickerCalls++
@@ -155,7 +156,7 @@ class AppNavigationUiTest {
             email: String,
             password: String
         ) = emailSignInAction(email)
-        override suspend fun reloadUser() {}
+        override suspend fun reloadUser() = reloadUserAction()
         override suspend fun register(
             email: String,
             password: String
@@ -410,7 +411,7 @@ class AppNavigationUiTest {
                     single<AppAccess> { access }
                     viewModel { EmailInputViewModel { email -> lookupEmail(email) } }
                     viewModel { parameters -> PasswordFormViewModel(parameters.get(), parameters.get(), auth) }
-                    viewModel { EmailConfirmationViewModel() }
+                    viewModel { EmailConfirmationViewModel(auth) }
                     viewModel {
                         authModelsCreated++
                         AuthViewModel(
@@ -800,6 +801,91 @@ class AppNavigationUiTest {
         compose.onNodeWithText("Забыли пароль?").performScrollTo().assertIsDisplayed().performClick()
         compose.onNodeWithText("Восстановление пароля").assertDoesNotExist()
         compose.onNodeWithTag("password_submit").assertTextEquals("Войти")
+    }
+
+    @Test fun verifiedEmailSignInFromProfileOpensHome() {
+        lookupEmail = { true }
+        emailSignInAction = { email -> env.auth.session.value = AuthSession.Authenticated(AuthUser("owner", null, email)) }
+        show(createdBudget = true)
+        openEmailAuthenticationFromProfile()
+        submitEmailPassword("known@example.test")
+
+        compose.waitUntil(5000) { compose.onNodeWithTag("main_screen").isDisplayed() }
+        compose.onNodeWithText("Проверьте\nпочту").assertDoesNotExist()
+        assertEquals(listOf(AppRoute.Main), navigation.backStack)
+    }
+
+    @Test fun confirmationShowsUnverifiedAndResendFeedbackThenOpensHomeWhenVerified() {
+        var sent = 0
+        sendVerificationAction = { sent++ }
+        show(createdBudget = true)
+        openEmailAuthenticationFromProfile()
+        submitEmailPassword("new@example.test")
+
+        val check = compose.onNodeWithText("Я подтвердил(а) email")
+        check.performScrollTo().performClick()
+        compose.onNodeWithText("Адрес пока не подтверждён. Проверьте письмо и повторите проверку.")
+            .performScrollTo().assertIsDisplayed()
+
+        compose.onNodeWithText("Отправить письмо повторно").performScrollTo().performClick()
+        compose.onNodeWithText("Письмо подтверждения отправлено. Откройте его в браузере и вернитесь в приложение.")
+            .performScrollTo().assertIsDisplayed()
+        assertEquals(2, sent)
+
+        compose.runOnIdle {
+            reloadUserAction = {
+                val pending = auth.session.value as AuthSession.EmailVerificationRequired
+                env.auth.session.value = AuthSession.Authenticated(pending.user.copy(emailVerified = true))
+            }
+        }
+        check.performScrollTo().performClick()
+        compose.waitUntil(5000) { compose.onNodeWithTag("main_screen").isDisplayed() }
+        assertEquals(listOf(AppRoute.Main), navigation.backStack)
+    }
+
+    @Test fun guestFromConfirmationOpensLocalBudgetCreationEvenWithAnExistingBudget() {
+        show(createdBudget = true)
+        openEmailAuthenticationFromProfile()
+        submitEmailPassword("new@example.test")
+
+        compose.onNodeWithText("Продолжить без авторизации").performScrollTo().performClick()
+        compose.onNodeWithTag("budget_setup_screen").assertIsDisplayed()
+        compose.onNodeWithTag("setup_local").assertIsSelected()
+        assertEquals(
+            listOf(AppRoute.Main, AppRoute.Profile, AppRoute.BudgetSetup(BudgetSetupMode.Local)),
+            navigation.backStack
+        )
+        assertTrue(auth.session.value is AuthSession.EmailVerificationRequired)
+    }
+
+    @Test fun guestFromConfirmationReturnsToTheBudgetDraftWithLocalStorage() {
+        show()
+        continueAsGuest()
+        compose.onNodeWithTag("budget_setup_name").performScrollTo().performTextReplacement("Поездка")
+        closeSoftKeyboard()
+        openSetupAuth()
+        submitEmailPassword("new@example.test")
+
+        compose.onNodeWithText("Продолжить без авторизации").performScrollTo().performClick()
+        compose.onNodeWithTag("budget_setup_name").assertTextContains("Поездка")
+        compose.onNodeWithTag("setup_local").assertIsSelected()
+        assertEquals(listOf(AppRoute.BudgetSetup(BudgetSetupMode.Local)), navigation.backStack)
+    }
+
+    private fun openEmailAuthenticationFromProfile() {
+        compose.onNodeWithContentDescription("Profile").performClick()
+        compose.onNodeWithText("Авторизоваться").performScrollTo().performClick()
+    }
+
+    private fun submitEmailPassword(
+        email: String
+    ) {
+        compose.onNodeWithText("Продолжить с email").performClick()
+        compose.onNodeWithTag("email_input").performTextInput(email)
+        compose.onNodeWithTag("email_submit").performScrollTo().performClick()
+        val password = compose.onNodeWithTag("password_input")
+        password.performTextInput("example-password")
+        password.performImeAction()
     }
 
     @Test fun registrationFormRemainsUsableAtDoubleFontScale() {

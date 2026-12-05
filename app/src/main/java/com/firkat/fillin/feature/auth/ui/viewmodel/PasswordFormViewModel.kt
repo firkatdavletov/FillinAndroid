@@ -22,6 +22,8 @@ internal enum class PasswordFormMode { SignIn, Registration }
 
 internal enum class PasswordFormError { Required, TooShort }
 
+internal enum class PasswordFormDestination { EmailConfirmation, Account }
+
 internal enum class PasswordFormStep {
     Password, SubmittingPassword, SendingEmail, RetryEmail, EmailSent;
 
@@ -42,8 +44,8 @@ internal class PasswordFormViewModel(
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(PasswordFormState())
     val state = mutableState.asStateFlow()
-    private val emailConfirmationRequiredChannel = Channel<Unit>(Channel.BUFFERED)
-    val emailConfirmationRequired = emailConfirmationRequiredChannel.receiveAsFlow()
+    private val navigationChannel = Channel<PasswordFormDestination>(Channel.BUFFERED)
+    val navigation = navigationChannel.receiveAsFlow()
 
     fun onPasswordChanged(
         password: String
@@ -89,8 +91,11 @@ internal class PasswordFormViewModel(
         viewModelScope.launch {
             try {
                 action()
-                if (repository.session.value is AuthSession.EmailVerificationRequired) {
-                    emailConfirmationRequiredChannel.send(Unit)
+                when (repository.session.value) {
+                    is AuthSession.EmailVerificationRequired ->
+                        navigationChannel.send(PasswordFormDestination.EmailConfirmation)
+                    is AuthSession.Authenticated -> navigationChannel.send(PasswordFormDestination.Account)
+                    else -> Unit
                 }
                 val completedStep = when (mode) {
                     PasswordFormMode.SignIn -> PasswordFormStep.Password

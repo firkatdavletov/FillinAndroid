@@ -76,7 +76,7 @@ val authModule = module {
     }
     viewModel { EmailInputViewModel(get()) }
     viewModel { parameters -> PasswordFormViewModel(parameters.get(), parameters.get(), get()) }
-    viewModel { EmailConfirmationViewModel() }
+    viewModel { EmailConfirmationViewModel(get()) }
     single<GoogleSignInLauncher> { CredentialManagerGoogleSignInLauncher(get()) }
     single<CoroutineDispatcher>(named("authIo")) { Dispatchers.IO }
     factory { AuthReducer() }

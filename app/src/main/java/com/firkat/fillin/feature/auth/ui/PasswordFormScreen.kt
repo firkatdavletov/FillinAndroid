@@ -35,6 +35,7 @@ import com.firkat.fillin.feature.auth.ui.components.AuthLayout
 import com.firkat.fillin.feature.auth.ui.components.AuthStepHeader
 import com.firkat.fillin.feature.auth.ui.components.messageRes
 import com.firkat.fillin.feature.auth.ui.viewmodel.MIN_REGISTRATION_PASSWORD_LENGTH
+import com.firkat.fillin.feature.auth.ui.viewmodel.PasswordFormDestination
 import com.firkat.fillin.feature.auth.ui.viewmodel.PasswordFormError
 import com.firkat.fillin.feature.auth.ui.viewmodel.PasswordFormMode
 import com.firkat.fillin.feature.auth.ui.viewmodel.PasswordFormViewModel
@@ -50,7 +51,8 @@ internal fun PasswordFormScreen(
     email: String,
     mode: PasswordFormMode,
     onBack: () -> Unit,
-    onEmailConfirmationRequired: () -> Unit
+    onEmailConfirmationRequired: () -> Unit,
+    onAuthenticated: () -> Unit
 ) {
     val viewModel: PasswordFormViewModel = koinViewModel(key = mode.name) { parametersOf(mode, email) }
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -58,10 +60,16 @@ internal fun PasswordFormScreen(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val openConfirmation by rememberUpdatedState(onEmailConfirmationRequired)
+    val continueWithAccount by rememberUpdatedState(onAuthenticated)
 
     LaunchedEffect(viewModel, lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            viewModel.emailConfirmationRequired.collect { openConfirmation() }
+            viewModel.navigation.collect { destination ->
+                when (destination) {
+                    PasswordFormDestination.EmailConfirmation -> openConfirmation()
+                    PasswordFormDestination.Account -> continueWithAccount()
+                }
+            }
         }
     }
 
