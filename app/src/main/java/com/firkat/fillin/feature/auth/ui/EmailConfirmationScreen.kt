@@ -94,7 +94,11 @@ private fun EmailConfirmationContent(
     val colors = FMTheme.colors
     val dimensions = FMTheme.dimensions
     val instructions = AnnotatedString.fromHtml(
-        stringResource(R.string.email_confirmation_instructions, TextUtils.htmlEncode(email))
+        if (email.isBlank()) {
+            stringResource(R.string.email_confirmation_instructions_without_address)
+        } else {
+            stringResource(R.string.email_confirmation_instructions, TextUtils.htmlEncode(email))
+        }
     )
     val messageRes = error?.messageRes ?: when (notice) {
         EmailConfirmationNotice.StillUnverified -> R.string.email_still_unverified

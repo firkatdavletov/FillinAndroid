@@ -10,7 +10,12 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 
-internal enum class LaunchDestination { Main, Auth, BudgetSetup }
+internal sealed interface LaunchDestination {
+    data object Main : LaunchDestination
+    data object Auth : LaunchDestination
+    data class EmailConfirmation(val email: String) : LaunchDestination
+    data object BudgetSetup : LaunchDestination
+}
 
 internal data class LaunchEffect(
     val destination: LaunchDestination,
@@ -43,18 +48,18 @@ class LaunchViewModel(
             if (session != auth.session.value) return@collect
 
             if (status.attempt.hasSignedOut) canOfferInitialAuth = false
-            val destination = when (status) {
-                is ActiveBudgetCheck.Status.Checked -> when {
-                    status.budgetReady -> LaunchDestination.Main
-                    !canOfferInitialAuth -> LaunchDestination.BudgetSetup
-                    session == AuthSession.Loading -> return@collect
-                    session is AuthSession.Authenticated -> LaunchDestination.BudgetSetup
-                    else -> LaunchDestination.Auth
-                }
-                is ActiveBudgetCheck.Status.Failed -> LaunchDestination.Auth
-                is ActiveBudgetCheck.Status.Checking -> return@collect
+            if (status is ActiveBudgetCheck.Status.Checking) return@collect
+            val destination = when {
+                session is AuthSession.EmailVerificationRequired ->
+                    LaunchDestination.EmailConfirmation(session.user.email.orEmpty())
+                status is ActiveBudgetCheck.Status.Failed -> LaunchDestination.Auth
+                status is ActiveBudgetCheck.Status.Checked && status.budgetReady -> LaunchDestination.Main
+                !canOfferInitialAuth -> LaunchDestination.BudgetSetup
+                session == AuthSession.Loading -> return@collect
+                session is AuthSession.Authenticated -> LaunchDestination.BudgetSetup
+                else -> LaunchDestination.Auth
             }
-            if (status is ActiveBudgetCheck.Status.Checked && destination != LaunchDestination.Auth) {
+            if (destination == LaunchDestination.Main || destination == LaunchDestination.BudgetSetup) {
                 canOfferInitialAuth = false
             }
             launchEffects.emit(LaunchEffect(destination, status))

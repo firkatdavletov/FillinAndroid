@@ -18,11 +18,16 @@ import com.firkat.fillin.ui.navigation.slideNavigation
 
 @Composable
 internal fun AuthenticationFlow(
+    confirmationEmail: String?,
     onContinueAsGuest: () -> Unit,
     onContinueWithAccount: () -> Unit,
     onCreateBudgetAsGuest: () -> Unit
 ) {
-    val backStack = rememberNavBackStack(AuthWelcome)
+    val backStack = if (confirmationEmail == null) {
+        rememberNavBackStack(AuthWelcome)
+    } else {
+        rememberNavBackStack(AuthWelcome, AuthEmailConfirmation(confirmationEmail))
+    }
     val popAuthStep: () -> Unit = {
         if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
     }

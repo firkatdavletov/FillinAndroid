@@ -393,7 +393,7 @@ class AppNavigationUiTest {
         createdBudget: Boolean = false,
         restoration: StateRestorationTester? = null,
         fontScale: Float = 1f,
-        expectedRoute: AppRoute? = if (createdBudget) AppRoute.Main else AppRoute.Auth
+        expectedRoute: AppRoute? = if (createdBudget) AppRoute.Main else AppRoute.Auth()
     ) {
         compose.runOnUiThread {
             compose.activity.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -576,7 +576,7 @@ class AppNavigationUiTest {
         if (restoration == null) compose.setContent(hostContent) else restoration.setContent(hostContent)
         if (expectedRoute == null) return
         val tag = when (expectedRoute) {
-            AppRoute.Auth -> "auth_screen"
+            is AppRoute.Auth -> "auth_screen"
             AppRoute.Main -> "main_screen"
             is AppRoute.BudgetSetup -> "budget_setup_screen"
             else -> error("Unexpected startup route: $expectedRoute")
@@ -952,7 +952,20 @@ class AppNavigationUiTest {
             AuthSession.EmailVerificationRequired(
                 AuthUser("pending", null, "pending@example.test", setOf("password"), false)
             )
-        show(createdBudget = true)
+        val restoration = StateRestorationTester(compose)
+        show(createdBudget = true, restoration = restoration, expectedRoute = null)
+        val confirmation = compose.onNodeWithText("Проверьте\nпочту")
+        compose.waitUntil(5000) {
+            compose.onAllNodesWithText("Проверьте\nпочту").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Откройте письмо для pending@example.test, перейдите по ссылке и вернитесь сюда.")
+            .assertIsDisplayed()
+        restoration.emulateSavedInstanceStateRestore()
+        confirmation.assertIsDisplayed()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithTag("auth_screen").assertIsDisplayed()
+        confirmation.assertDoesNotExist()
+        compose.onNodeWithText("Продолжить без авторизации").performClick()
         compose.onNodeWithContentDescription("Profile").performClick()
         compose.onNodeWithText("Подтвердите email").performScrollTo().performClick()
         compose.onNodeWithText("Я подтвердил email").assertExists()
@@ -1145,7 +1158,7 @@ class AppNavigationUiTest {
 
     @Test fun coldLaunchOffersAuthAndGuestCanCreateBudget() {
         show()
-        assertEquals(listOf(AppRoute.Auth), navigation.backStack)
+        assertEquals(listOf(AppRoute.Auth()), navigation.backStack)
         compose.onNodeWithText("Продолжить без авторизации").performClick()
         compose.onNodeWithText("Настройте свой бюджет").assertIsDisplayed()
         compose.onNodeWithText("Продолжить без авторизации").assertDoesNotExist()

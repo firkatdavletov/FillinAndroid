@@ -16,6 +16,7 @@ import com.firkat.fillin.feature.budgetsetup.domain.BudgetSetupMode
 import com.firkat.fillin.feature.budgetsetup.ui.interactor.SetupAuthTarget
 import com.firkat.fillin.feature.budgetsetup.ui.interactor.SetupPage
 import com.firkat.fillin.feature.categories.domain.model.CategoryKind
+import com.firkat.fillin.feature.launch.presentation.LaunchDestination
 import com.firkat.fillin.feature.main.ui.AppDestination
 import com.firkat.fillin.feature.operationhistory.domain.repository.CreateOperationResult
 import com.firkat.fillin.feature.plannedoperations.domain.model.PlannedOperationType
@@ -94,7 +95,7 @@ class AppNavigationViewModel(
         }
         val firstRestricted =
             entries.indexOfFirst {
-                it == AppRoute.Auth ||
+                it is AppRoute.Auth ||
                     it == AppRoute.AccountMethods ||
                     it == AppRoute.CloudSync ||
                     it == AppRoute.FamilyAccess ||
@@ -156,7 +157,7 @@ class AppNavigationViewModel(
             return
         }
         setupAuth = target.name
-        if (entries.last() != AppRoute.Auth) entries.add(AppRoute.Auth)
+        if (entries.last() !is AppRoute.Auth) entries.add(AppRoute.Auth())
     }
 
     fun showSetupPage(
@@ -240,6 +241,12 @@ class AppNavigationViewModel(
                 selectMainDestination(AppDestination.Dashboard)
                 entries.clear()
             }
+            // A local budget can open while Firebase is still restoring the startup session.
+            if (previousAttempt?.session == AuthSession.Loading && session is AuthSession.EmailVerificationRequired &&
+                cloudAllowed && entries.lastOrNull() !is AppRoute.Auth
+            ) {
+                entries.clear()
+            }
             accountChanged = uid != previousUid
             receivedReadiness = false
         }
@@ -255,7 +262,7 @@ class AppNavigationViewModel(
             is ActiveBudgetCheck.Status.Failed -> {
                 if (cloudAllowed) {
                     clearSetup()
-                    replaceWith(AppRoute.Auth)
+                    replaceWith(AppRoute.Auth())
                 } else {
                     openSetup(BudgetSetupMode.Local)
                 }
@@ -268,26 +275,39 @@ class AppNavigationViewModel(
         }
     }
 
-    internal fun prepareLaunchNavigation(): Boolean {
-        val result = budgetCheck.status.value ?: return false
-        if (result is ActiveBudgetCheck.Status.Checking) return false
-        if (entries.isNotEmpty() || result.attempt.session != auth.session.value) return false
+    internal fun navigateFromLaunch(destination: LaunchDestination) {
+        val result = budgetCheck.status.value ?: return
+        if (result is ActiveBudgetCheck.Status.Checking || entries.isNotEmpty() ||
+            result.attempt.session != auth.session.value
+        ) return
         // The launch effect can arrive before the navigation model receives the budget status.
         onBudgetStatusChanged(result)
+        val confirmation = (destination as? LaunchDestination.EmailConfirmation)?.takeIf { cloudAllowed }
         if (result is ActiveBudgetCheck.Status.Failed) {
             clearSetup()
         } else {
             receivedReadiness = true
             if (setupActive) {
-                if (result.attempt.session is AuthSession.Authenticated && setupAuth != null && cloudAllowed) {
-                    resumeSetup()
-                } else {
-                    restoreSetup()
+                when {
+                    result.attempt.session is AuthSession.Authenticated && setupAuth != null && cloudAllowed -> resumeSetup()
+                    confirmation != null && setupAuth == null -> {
+                        clearSetup()
+                        replaceWith(AppRoute.Auth(confirmation.email))
+                    }
+                    else -> restoreSetup(confirmation?.email)
                 }
-                return false
+                return
             }
         }
-        return true
+        when (destination) {
+            LaunchDestination.Main -> openMain()
+            LaunchDestination.BudgetSetup -> openSetup(BudgetSetupMode.Local)
+            LaunchDestination.Auth, is LaunchDestination.EmailConfirmation -> when {
+                cloudAllowed -> replaceWith(AppRoute.Auth(confirmation?.email))
+                budgetReady -> openMain()
+                else -> openSetup(BudgetSetupMode.Local)
+            }
+        }
     }
 
     private fun onBudgetChecked(
@@ -310,7 +330,7 @@ class AppNavigationViewModel(
                 }
             }
 
-            first && authenticated && (accountChanged || route == AppRoute.Auth) -> {
+            first && authenticated && (accountChanged || route is AppRoute.Auth) -> {
                 if (budgetReady) openMain() else openSetup(BudgetSetupMode.Local)
             }
 
@@ -338,17 +358,17 @@ class AppNavigationViewModel(
         }
     }
 
-    private fun restoreSetup() {
+    private fun restoreSetup(confirmationEmail: String?) {
         if (setupFromProfile) {
             showSetupRoot(AppRoute.BudgetSetup(BudgetSetupMode.Local))
-        } else if (budgetReady) {
+        } else if (budgetReady && confirmationEmail == null) {
             replaceWith(AppRoute.Main)
             clearSetup()
             return
         } else {
             replaceWith(AppRoute.BudgetSetup(BudgetSetupMode.Local))
         }
-        if (setupAuth != null && cloudAllowed) entries.add(AppRoute.Auth)
+        if (setupAuth != null && cloudAllowed) entries.add(AppRoute.Auth(confirmationEmail))
     }
 
     private fun budgetChosen() {
@@ -371,7 +391,7 @@ class AppNavigationViewModel(
             ) &&
             auth.session.value !is AuthSession.Authenticated
         ) {
-            entries.add(AppRoute.Auth)
+            entries.add(AppRoute.Auth())
         }
     }
 
@@ -569,7 +589,7 @@ class AppNavigationViewModel(
     }
 
     fun continueAsGuest() {
-        if (entries.lastOrNull() != AppRoute.Auth || checkedSession != auth.session.value) return
+        if (entries.lastOrNull() !is AppRoute.Auth || checkedSession != auth.session.value) return
         if (setupActive && setupAuth != null) {
             setupAuth = null
             if (entries.size > 1) entries.removeAt(entries.lastIndex)
@@ -579,7 +599,7 @@ class AppNavigationViewModel(
     }
 
     internal fun continueToBudgetCreation(): Boolean {
-        if (entries.lastOrNull() != AppRoute.Auth) return false
+        if (entries.lastOrNull() !is AppRoute.Auth) return false
         setupActive = true
         setupAuth = null
         setupFromProfile = setupFromProfile || AppRoute.Profile in entries
@@ -588,7 +608,7 @@ class AppNavigationViewModel(
     }
 
     fun continueWithAccount() {
-        if (entries.lastOrNull() != AppRoute.Auth ||
+        if (entries.lastOrNull() !is AppRoute.Auth ||
             checkedSession != auth.session.value ||
             auth.session.value !is AuthSession.Authenticated
         ) {
@@ -608,7 +628,7 @@ class AppNavigationViewModel(
             exitSetup()
             return
         }
-        if (setupActive && route == AppRoute.Auth && setupAuth != null) setupAuth = null
+        if (setupActive && route is AppRoute.Auth && setupAuth != null) setupAuth = null
         if (entries.size > 1) entries.removeAt(entries.lastIndex)
     }
 

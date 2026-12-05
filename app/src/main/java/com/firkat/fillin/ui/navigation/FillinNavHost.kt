@@ -68,7 +68,6 @@ import com.firkat.fillin.feature.categories.ui.CategoriesRoute
 import com.firkat.fillin.feature.dailylimit.ui.DailyLimitDetailsRoute
 import com.firkat.fillin.feature.dashboard.widgets.balanceforecast.ui.ForecastDetailsRoute
 import com.firkat.fillin.feature.editcategory.ui.EditCategoryRoute
-import com.firkat.fillin.feature.launch.presentation.LaunchDestination
 import com.firkat.fillin.feature.launch.presentation.LaunchViewModel
 import com.firkat.fillin.feature.main.ui.MainScreen
 import com.firkat.fillin.feature.operationhistory.ui.OperationCreateRoute
@@ -114,7 +113,7 @@ fun FillinNavHost(
         if (!awaitingRoute) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             launch.effects.collect { effect ->
-                if (launch.isCurrent(effect)) navigateFromLaunch(navigation, effect.destination)
+                if (launch.isCurrent(effect)) navigation.navigateFromLaunch(effect.destination)
             }
         }
     }
@@ -134,7 +133,7 @@ fun FillinNavHost(
         setupState.uid,
         state.session
     ) {
-        if (navigation.backStack.lastOrNull() == AppRoute.Auth && !navigation.configuringBudget) {
+        if (navigation.backStack.lastOrNull() is AppRoute.Auth && !navigation.configuringBudget) {
             setup.onAction(
                 BudgetSetupAction.Reset
             )
@@ -218,7 +217,7 @@ fun FillinNavHost(
             }
         }
     }
-    val authVisible = activeRoute == AppRoute.Auth || activeRoute == AppRoute.AccountMethods
+    val authVisible = activeRoute is AppRoute.Auth || activeRoute == AppRoute.AccountMethods
     if (authVisible && state.page == EmailPage.Welcome) {
         FirkMoneySystemBars()
     }
@@ -541,8 +540,9 @@ fun FillinNavHost(
             entry<AppRoute.AccountMethods> {
                 AccountMethodsScreen(onBack = navigation::back)
             }
-            entry<AppRoute.Auth> {
+            entry<AppRoute.Auth> { route ->
                 AuthenticationFlow(
+                    confirmationEmail = route.confirmationEmail,
                     onContinueAsGuest = navigation::continueAsGuest,
                     onContinueWithAccount = navigation::continueWithAccount,
                     onCreateBudgetAsGuest = {
@@ -588,19 +588,6 @@ fun FillinNavHost(
         }
     )
     SideEffect(onRouteComposed)
-}
-
-internal fun navigateFromLaunch(navigation: AppNavigationViewModel, destination: LaunchDestination) {
-    if (!navigation.prepareLaunchNavigation()) return
-    when (destination) {
-        LaunchDestination.Main -> navigation.openMain()
-        LaunchDestination.Auth -> if (navigation.cloudAllowed) {
-            navigation.replaceWith(AppRoute.Auth)
-        } else {
-            navigation.openSetup(BudgetSetupMode.Local)
-        }
-        LaunchDestination.BudgetSetup -> navigation.openSetup(BudgetSetupMode.Local)
-    }
 }
 
 @Composable

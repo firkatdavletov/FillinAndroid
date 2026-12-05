@@ -92,9 +92,34 @@ class AppNavigationViewModelTest {
         val model = model(FakeAuth()) { false }
         model.onLaunchShown()
         runCurrent()
-        assertEquals(listOf(AppRoute.Auth), model.backStack)
+        assertEquals(listOf(AppRoute.Auth()), model.backStack)
         model.continueAsGuest()
         assertEquals(listOf(AppRoute.BudgetSetup(BudgetSetupMode.Local)), model.backStack)
+    }
+
+    @Test fun `restored unverified session opens confirmation with or without a local budget`() = runTest {
+        val email = "pending@example.test"
+        val session = AuthSession.EmailVerificationRequired(USER.copy(email = email, emailVerified = false))
+        for (hasBudget in listOf(false, true)) {
+            val auth = FakeAuth(AuthSession.Loading)
+            val model = model(auth) { hasBudget }
+            model.onLaunchShown()
+            runCurrent()
+            auth.session.value = session
+            runCurrent()
+            assertEquals(listOf(AppRoute.Auth(email)), model.backStack)
+        }
+    }
+
+    @Test fun `offline mode opens the local budget for an unverified session`() = runTest {
+        val auth = FakeAuth(AuthSession.EmailVerificationRequired(USER.copy(emailVerified = false)))
+        val access = object : AppAccess {
+            override val mode = MutableStateFlow(AppMode.OfflineFree)
+        }
+        val model = model(auth, access = access) { true }
+        model.onLaunchShown()
+        runCurrent()
+        assertEquals(listOf(AppRoute.Main), model.backStack)
     }
 
     @Test fun `stack stays empty until the host applies the launch effect`() = runTest {
@@ -103,7 +128,7 @@ class AppNavigationViewModelTest {
         runCurrent()
         assertTrue(model.backStack.isEmpty())
 
-        navigateFromLaunch(model, model.launch.effects.first().destination)
+        model.navigateFromLaunch(model.launch.effects.first().destination)
         assertEquals(listOf(AppRoute.Main), model.backStack)
     }
 
@@ -147,7 +172,7 @@ class AppNavigationViewModelTest {
         val model = model(FakeAuth()) { if (++reads == 1) error("Storage unavailable") else true }
         model.onLaunchShown()
         runCurrent()
-        assertEquals(listOf(AppRoute.Auth), model.backStack)
+        assertEquals(listOf(AppRoute.Auth()), model.backStack)
         assertFalse(model.resolvingBudget.value)
 
         model.continueAsGuest()
@@ -200,7 +225,7 @@ class AppNavigationViewModelTest {
         runCurrent()
         model.openAuthentication()
         model.openAuthentication()
-        assertEquals(listOf(AppRoute.Main, AppRoute.Auth), model.backStack)
+        assertEquals(listOf(AppRoute.Main, AppRoute.Auth()), model.backStack)
         model.back()
         assertEquals(listOf(AppRoute.Main), model.backStack)
         model.openAuthentication()
@@ -273,7 +298,7 @@ class AppNavigationViewModelTest {
         original.openBudgetCreation()
         original.authenticateForSetup(SetupAuthTarget.Create)
         assertEquals(
-            listOf(AppRoute.Main, AppRoute.Profile, AppRoute.BudgetSetup(BudgetSetupMode.Local), AppRoute.Auth),
+            listOf(AppRoute.Main, AppRoute.Profile, AppRoute.BudgetSetup(BudgetSetupMode.Local), AppRoute.Auth()),
             original.backStack
         )
 
@@ -336,13 +361,13 @@ class AppNavigationViewModelTest {
         runCurrent()
         model.openFamilyAccess()
         model.openAuthentication()
-        assertEquals(listOf(AppRoute.Main, AppRoute.FamilyAccess, AppRoute.Auth), model.backStack)
+        assertEquals(listOf(AppRoute.Main, AppRoute.FamilyAccess, AppRoute.Auth()), model.backStack)
         model.back()
         assertEquals(AppRoute.FamilyAccess, model.backStack.last())
         model.back()
         model.openCloudSync()
         model.openAuthentication()
-        assertEquals(listOf(AppRoute.Main, AppRoute.CloudSync, AppRoute.Auth), model.backStack)
+        assertEquals(listOf(AppRoute.Main, AppRoute.CloudSync, AppRoute.Auth()), model.backStack)
     }
 
     @Test fun `profile details cannot bypass budget setup`() = runTest {
@@ -403,7 +428,7 @@ class AppNavigationViewModelTest {
         model.openAuthentication()
         model.onLaunchShown()
         runCurrent()
-        assertEquals(listOf(AppRoute.Main, AppRoute.Auth), model.backStack)
+        assertEquals(listOf(AppRoute.Main, AppRoute.Auth()), model.backStack)
         assertEquals(1, reads)
     }
 
@@ -530,7 +555,7 @@ class AppNavigationViewModelTest {
         ) { error("Unused") }
         model.onLaunchShown()
         runCurrent()
-        assertEquals(listOf(AppRoute.Auth), model.backStack)
+        assertEquals(listOf(AppRoute.Auth()), model.backStack)
         assertFalse(model.resolvingBudget.value)
         model.continueWithAccount()
         assertEquals(listOf(AppRoute.BudgetSetup(BudgetSetupMode.Cloud)), model.backStack)
@@ -551,12 +576,12 @@ class AppNavigationViewModelTest {
             ) { false }
             model.onLaunchShown()
             runCurrent()
-            assertEquals(listOf(AppRoute.Auth), model.backStack)
+            assertEquals(listOf(AppRoute.Auth()), model.backStack)
             if (continueAsGuest) model.continueAsGuest()
 
             failure.complete(Unit)
             runCurrent()
-            assertEquals(listOf(AppRoute.Auth), model.backStack)
+            assertEquals(listOf(AppRoute.Auth()), model.backStack)
             assertFalse(model.configuringBudget)
         }
     }
@@ -577,9 +602,9 @@ class AppNavigationViewModelTest {
         model.openAuthentication()
         auth.signInWithGoogle("synthetic")
         runCurrent()
-        assertEquals(listOf(AppRoute.Auth), model.backStack)
+        assertEquals(listOf(AppRoute.Auth()), model.backStack)
         model.back()
-        assertEquals(listOf(AppRoute.Auth), model.backStack)
+        assertEquals(listOf(AppRoute.Auth()), model.backStack)
     }
 
     @Test fun `bottom sheet is a single entry above Main and ignores stale dismiss callbacks`() = runTest {
@@ -730,7 +755,7 @@ class AppNavigationViewModelTest {
         runCurrent()
         model.continueAsGuest()
         model.authenticateForSetup(com.firkat.fillin.feature.budgetsetup.ui.interactor.SetupAuthTarget.Create)
-        assertEquals(AppRoute.Auth, model.backStack.last())
+        assertEquals(AppRoute.Auth(), model.backStack.last())
         model.back()
         assertEquals(AppRoute.BudgetSetup(BudgetSetupMode.Local), model.backStack.last())
     }
@@ -785,7 +810,7 @@ class AppNavigationViewModelTest {
         if (!observingLaunch.add(this)) return
         viewModelScope.launch {
             launch.effects.collect { effect ->
-                if (launch.isCurrent(effect)) navigateFromLaunch(this@onLaunchShown, effect.destination)
+                if (launch.isCurrent(effect)) navigateFromLaunch(effect.destination)
             }
         }
         launch.start()

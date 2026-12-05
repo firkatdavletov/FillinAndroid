@@ -84,8 +84,9 @@ fun AuthScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val resolvingBudget by navigation.resolvingBudget.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
-    val route = if (methods) AppRoute.AccountMethods else AppRoute.Auth
-    val authVisible = navigation.backStack.lastOrNull() == route
+    val route = navigation.backStack.lastOrNull()
+    val authVisible = if (methods) route == AppRoute.AccountMethods else route is AppRoute.Auth
+    val page = if (onEmailClick != null) EmailPage.Welcome else state.page
     val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -98,7 +99,7 @@ fun AuthScreen(
             try {
                 launch {
                     viewModel.state.map { it.errorId to it.error }.distinctUntilChanged().collectLatest { (id, error) ->
-                        if (error != null && viewModel.state.value.page == EmailPage.Welcome) {
+                        if (error != null && (onEmailClick != null || viewModel.state.value.page == EmailPage.Welcome)) {
                             snackbar.showSnackbar(resources.getString(error.messageRes))
                             viewModel.onAction(AuthAction.ErrorShown(id))
                         }
@@ -147,10 +148,10 @@ fun AuthScreen(
             )
         }
     }
-    DisposableEffect(viewModel, lifecycleOwner, state.page) {
+    DisposableEffect(viewModel, lifecycleOwner, page) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME &&
-                viewModel.state.value.page == EmailPage.Verify &&
+                page == EmailPage.Verify &&
                 !viewModel.state.value.busy
             ) {
                 viewModel.onAction(AuthAction.SubmitEmail(EmailTask.Verify))
@@ -178,9 +179,9 @@ fun AuthScreen(
             )
         }
     }
-    BackHandler(enabled = authVisible && state.page != EmailPage.Welcome) { if (!state.busy) emailBack() }
+    BackHandler(enabled = authVisible && page != EmailPage.Welcome) { if (!state.busy) emailBack() }
     AnimatedContent(
-        targetState = state.page,
+        targetState = page,
         modifier = Modifier.fillMaxSize().clipToBounds(),
         transitionSpec = {
             val returnsToPreviousPage = when {
