@@ -11,8 +11,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -27,16 +29,17 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.firkat.fillin.R
-import com.firkat.fillin.feature.auth.domain.AuthError
 import com.firkat.fillin.feature.auth.ui.components.AuthLayout
 import com.firkat.fillin.feature.auth.ui.components.AuthStepHeader
 import com.firkat.fillin.feature.auth.ui.components.messageRes
-import com.firkat.fillin.feature.auth.ui.viewmodel.EmailConfirmationDestination
-import com.firkat.fillin.feature.auth.ui.viewmodel.EmailConfirmationNotice
+import com.firkat.fillin.feature.auth.ui.viewmodel.EmailConfirmationEffect
 import com.firkat.fillin.feature.auth.ui.viewmodel.EmailConfirmationRequest
 import com.firkat.fillin.feature.auth.ui.viewmodel.EmailConfirmationViewModel
 import com.firkat.fillin.fmdesignsystem.FMOutlinedButton
 import com.firkat.fillin.fmdesignsystem.FMPrimaryButton
+import com.firkat.fillin.fmdesignsystem.FMSnackbarHost
+import com.firkat.fillin.fmdesignsystem.FMSnackbarHostState
+import com.firkat.fillin.fmdesignsystem.FMSnackbarType
 import com.firkat.fillin.fmdesignsystem.FMTextButton
 import com.firkat.fillin.fmdesignsystem.FMTheme
 import org.koin.compose.viewmodel.koinViewModel
@@ -51,15 +54,25 @@ internal fun EmailConfirmationScreen(
     val viewModel: EmailConfirmationViewModel = koinViewModel()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
+    val snackbar = remember { FMSnackbarHostState() }
+    val resources by rememberUpdatedState(LocalResources.current)
     val continueWithAccount by rememberUpdatedState(onAuthenticated)
     val continueAsGuest by rememberUpdatedState(onContinueAsGuest)
 
     LaunchedEffect(viewModel, lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            viewModel.navigation.collect { destination ->
-                when (destination) {
-                    EmailConfirmationDestination.Account -> continueWithAccount()
-                    EmailConfirmationDestination.BudgetCreation -> continueAsGuest()
+            viewModel.effects.collect { effect ->
+                when (effect) {
+                    EmailConfirmationEffect.OpenAccount -> continueWithAccount()
+                    EmailConfirmationEffect.OpenBudgetCreation -> continueAsGuest()
+                    EmailConfirmationEffect.EmailStillUnverified -> snackbar.showSnackbar(
+                        message = resources.getString(R.string.email_still_unverified),
+                        type = FMSnackbarType.Error
+                    )
+                    is EmailConfirmationEffect.ShowError -> snackbar.showSnackbar(
+                        message = resources.getString(effect.error.messageRes),
+                        type = FMSnackbarType.Error
+                    )
                 }
             }
         }
@@ -72,9 +85,9 @@ internal fun EmailConfirmationScreen(
             onResendEmail = viewModel::onResendEmail,
             onContinueAsGuest = viewModel::onContinueAsGuest,
             onBack = onBack,
+            snackbar = { FMSnackbarHost(snackbar) },
             request = state.request,
-            notice = state.notice,
-            error = state.error
+            emailSent = state.emailSent
         )
     }
 }
@@ -88,8 +101,8 @@ private fun EmailConfirmationContent(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     request: EmailConfirmationRequest? = null,
-    notice: EmailConfirmationNotice? = null,
-    error: AuthError? = null
+    emailSent: Boolean = false,
+    snackbar: (@Composable () -> Unit)? = null
 ) {
     val colors = FMTheme.colors
     val dimensions = FMTheme.dimensions
@@ -100,15 +113,10 @@ private fun EmailConfirmationContent(
             stringResource(R.string.email_confirmation_instructions, TextUtils.htmlEncode(email))
         }
     )
-    val messageRes = error?.messageRes ?: when (notice) {
-        EmailConfirmationNotice.StillUnverified -> R.string.email_still_unverified
-        EmailConfirmationNotice.EmailSent -> R.string.email_verification_sent
-        null -> null
-    }
-
     AuthLayout(
         header = { AuthStepHeader(onBack) },
-        modifier = modifier
+        modifier = modifier,
+        snackbar = snackbar
     ) { titleStyle ->
         Spacer(Modifier.height(dimensions.spaceExtraLarge))
         Spacer(Modifier.weight(1f))
@@ -146,11 +154,11 @@ private fun EmailConfirmationContent(
                 modifier = Modifier.fillMaxWidth(),
                 enabled = request == null
             )
-            if (messageRes != null) {
+            if (emailSent) {
                 Text(
-                    text = stringResource(messageRes),
+                    text = stringResource(R.string.email_verification_sent),
                     style = FMTheme.typography.snackbar,
-                    color = if (error != null) colors.statusError else colors.textMuted,
+                    color = colors.textMuted,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                 )
             }
@@ -191,30 +199,36 @@ private fun EmailConfirmationResendingPreview() {
 @Preview(name = "Email still unverified at night", widthDp = 375, heightDp = 780, uiMode = UI_MODE_NIGHT_YES)
 @Composable
 private fun EmailConfirmationUnverifiedPreview() {
-    PreviewEmailConfirmation(notice = EmailConfirmationNotice.StillUnverified)
+    PreviewEmailConfirmation(errorMessageRes = R.string.email_still_unverified)
 }
 
 @Preview(name = "Email resent", widthDp = 375, heightDp = 780)
 @Preview(name = "Email resent at night", widthDp = 375, heightDp = 780, uiMode = UI_MODE_NIGHT_YES)
 @Composable
 private fun EmailConfirmationSentPreview() {
-    PreviewEmailConfirmation(notice = EmailConfirmationNotice.EmailSent)
+    PreviewEmailConfirmation(emailSent = true)
 }
 
 @Preview(name = "Confirmation failed", widthDp = 375, heightDp = 780)
 @Preview(name = "Confirmation failed at night", widthDp = 375, heightDp = 780, uiMode = UI_MODE_NIGHT_YES)
 @Composable
 private fun EmailConfirmationErrorPreview() {
-    PreviewEmailConfirmation(error = AuthError.Network)
+    PreviewEmailConfirmation(errorMessageRes = R.string.auth_network_error)
 }
 
 @Composable
 private fun PreviewEmailConfirmation(
     email: String = "anna@example.com",
     request: EmailConfirmationRequest? = null,
-    notice: EmailConfirmationNotice? = null,
-    error: AuthError? = null
+    emailSent: Boolean = false,
+    errorMessageRes: Int? = null
 ) {
+    val errorMessage = errorMessageRes?.let { stringResource(it) }
+    val snackbar = remember(errorMessage) {
+        FMSnackbarHostState().apply {
+            if (errorMessage != null) showSnackbar(errorMessage, FMSnackbarType.Error)
+        }
+    }
     FMTheme {
         EmailConfirmationContent(
             email = email,
@@ -223,8 +237,8 @@ private fun PreviewEmailConfirmation(
             onContinueAsGuest = {},
             onBack = {},
             request = request,
-            notice = notice,
-            error = error
+            emailSent = emailSent,
+            snackbar = { FMSnackbarHost(snackbar) }
         )
     }
 }

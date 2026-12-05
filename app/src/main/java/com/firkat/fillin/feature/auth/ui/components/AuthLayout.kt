@@ -2,6 +2,7 @@ package com.firkat.fillin.feature.auth.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -29,6 +30,7 @@ internal fun AuthLayout(
     header: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     verticalArrangement: Arrangement.Vertical = Arrangement.Top,
+    snackbar: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.(TextStyle) -> Unit
 ) {
     val dimensions = FMTheme.dimensions
@@ -60,6 +62,11 @@ internal fun AuthLayout(
                 Spacer(Modifier.height(bodyInset - headerInset))
             }
             content(titleStyle)
+        }
+        if (snackbar != null) {
+            Box(modifier = Modifier.align(Alignment.BottomCenter)) {
+                snackbar()
+            }
         }
     }
 }

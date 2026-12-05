@@ -824,8 +824,9 @@ class AppNavigationUiTest {
 
         val check = compose.onNodeWithText("Я подтвердил(а) email")
         check.performScrollTo().performClick()
-        compose.onNodeWithText("Адрес пока не подтверждён. Проверьте письмо и повторите проверку.")
-            .performScrollTo().assertIsDisplayed()
+        val unverified = compose.onNodeWithText("Адрес пока не подтверждён. Проверьте письмо и повторите проверку.")
+        unverified.assertIsDisplayed()
+        compose.waitUntil(10000) { !unverified.isDisplayed() }
 
         compose.onNodeWithText("Отправить письмо повторно").performScrollTo().performClick()
         compose.onNodeWithText("Письмо подтверждения отправлено. Откройте его в браузере и вернитесь в приложение.")
@@ -841,6 +842,21 @@ class AppNavigationUiTest {
         check.performScrollTo().performClick()
         compose.waitUntil(5000) { compose.onNodeWithTag("main_screen").isDisplayed() }
         assertEquals(listOf(AppRoute.Main), navigation.backStack)
+    }
+
+    @Test fun confirmationErrorsShowTemporarilyAndCanBeShownAgain() {
+        reloadUserAction = { throw AuthFailure(AuthError.Network) }
+        show()
+        submitEmailPassword("new@example.test")
+
+        val error = compose.onNodeWithText("Не удалось выполнить вход. Проверьте интернет и повторите попытку.")
+        compose.onNodeWithText("Я подтвердил(а) email").performScrollTo().performClick()
+        error.assertIsDisplayed()
+        compose.waitUntil(10000) { !error.isDisplayed() }
+
+        compose.runOnIdle { sendVerificationAction = { throw AuthFailure(AuthError.Network) } }
+        compose.onNodeWithText("Отправить письмо повторно").performScrollTo().performClick()
+        error.assertIsDisplayed()
     }
 
     @Test fun guestFromConfirmationOpensLocalBudgetCreationEvenWithAnExistingBudget() {

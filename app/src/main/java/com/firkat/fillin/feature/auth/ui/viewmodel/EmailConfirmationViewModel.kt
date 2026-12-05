@@ -16,40 +16,42 @@ import kotlinx.coroutines.launch
 
 internal enum class EmailConfirmationRequest { Check, Resend }
 
-internal enum class EmailConfirmationNotice { StillUnverified, EmailSent }
-
-internal enum class EmailConfirmationDestination { Account, BudgetCreation }
+internal sealed interface EmailConfirmationEffect {
+    data object OpenAccount : EmailConfirmationEffect
+    data object OpenBudgetCreation : EmailConfirmationEffect
+    data object EmailStillUnverified : EmailConfirmationEffect
+    data class ShowError(val error: AuthError) : EmailConfirmationEffect
+}
 
 internal data class EmailConfirmationState(
     val request: EmailConfirmationRequest? = null,
-    val notice: EmailConfirmationNotice? = null,
-    val error: AuthError? = null
+    val emailSent: Boolean = false
 )
 
 internal class EmailConfirmationViewModel(private val repository: AuthRepository) : ViewModel() {
     private val mutableState = MutableStateFlow(EmailConfirmationState())
     val state = mutableState.asStateFlow()
-    private val navigationChannel = Channel<EmailConfirmationDestination>(Channel.BUFFERED)
-    val navigation = navigationChannel.receiveAsFlow()
+    private val effectChannel = Channel<EmailConfirmationEffect>(Channel.BUFFERED)
+    val effects = effectChannel.receiveAsFlow()
 
     fun onCheckEmail() = perform(EmailConfirmationRequest.Check) {
         repository.reloadUser()
         val session = repository.session.value
         if (session is AuthSession.Authenticated && session.user.emailVerified) {
-            navigationChannel.send(EmailConfirmationDestination.Account)
+            effectChannel.send(EmailConfirmationEffect.OpenAccount)
         } else {
-            mutableState.update { it.copy(notice = EmailConfirmationNotice.StillUnverified) }
+            effectChannel.send(EmailConfirmationEffect.EmailStillUnverified)
         }
     }
 
     fun onResendEmail() = perform(EmailConfirmationRequest.Resend) {
         repository.sendVerification()
-        mutableState.update { it.copy(notice = EmailConfirmationNotice.EmailSent) }
+        mutableState.update { it.copy(emailSent = true) }
     }
 
     fun onContinueAsGuest() {
         if (state.value.request == null) {
-            navigationChannel.trySend(EmailConfirmationDestination.BudgetCreation)
+            effectChannel.trySend(EmailConfirmationEffect.OpenBudgetCreation)
         }
     }
 
@@ -66,7 +68,7 @@ internal class EmailConfirmationViewModel(private val repository: AuthRepository
                 throw cancelled
             } catch (failure: Exception) {
                 val error = (failure as? AuthFailure)?.error ?: AuthError.SignInFailed
-                mutableState.update { it.copy(error = error) }
+                effectChannel.send(EmailConfirmationEffect.ShowError(error))
             } finally {
                 mutableState.update { it.copy(request = null) }
             }
