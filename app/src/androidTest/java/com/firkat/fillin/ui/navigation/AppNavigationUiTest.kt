@@ -140,6 +140,7 @@ class AppNavigationUiTest {
     private var authModelsCreated = 0
     private var profileCalls = 0
     private var lookupEmail: suspend (String) -> Boolean = { false }
+    private var requestPasswordReset: suspend (String) -> Unit = { error("Unexpected password reset") }
     private var signInAction: suspend () -> Unit = { env.auth.login("owner") }
     private var emailSignInAction: suspend (String) -> Unit = { throw AuthFailure(AuthError.InvalidCredential) }
     private var reloadUserAction: suspend () -> Unit = {}
@@ -410,7 +411,11 @@ class AppNavigationUiTest {
                 module {
                     single<AppAccess> { access }
                     viewModel { EmailInputViewModel { email -> lookupEmail(email) } }
-                    viewModel { parameters -> PasswordFormViewModel(parameters.get(), parameters.get(), auth) }
+                    viewModel { parameters ->
+                        PasswordFormViewModel(parameters.get(), parameters.get(), auth) { email ->
+                            requestPasswordReset(email)
+                        }
+                    }
                     viewModel { EmailConfirmationViewModel(auth) }
                     viewModel {
                         authModelsCreated++
@@ -695,6 +700,41 @@ class AppNavigationUiTest {
         assertTrue(brand.getUnclippedBoundsInRoot().top - screen.top <= 64.dp)
         assertTrue(emailTitle.bottom < emailField.top)
         assertTrue(emailSubmit.top - emailField.bottom in 7.dp..9.dp)
+    }
+
+    @Test fun forgotPasswordSendsToEnteredEmailAndReturnsToSignIn() {
+        lookupEmail = { true }
+        val requests = mutableListOf<String>()
+        val delivery = CompletableDeferred<Unit>()
+        requestPasswordReset = {
+            requests += it
+            delivery.await()
+        }
+        show()
+
+        compose.onNodeWithText("Продолжить с email").performClick()
+        compose.onNodeWithTag("email_input").performTextInput("known@example.test")
+        compose.onNodeWithTag("email_submit").performScrollTo().performClick()
+
+        val password = compose.onNodeWithTag("password_input")
+        val emptyPassword = SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(""))
+        password.assert(emptyPassword)
+        compose.onNodeWithText("Забыли пароль?").performScrollTo().performClick()
+        compose.onNodeWithText("Письмо будет отправлено на known@example.test").assertIsDisplayed()
+        compose.onNodeWithText("Восстановить пароль").performClick()
+        compose.onNodeWithContentDescription("Восстановить пароль").assertIsNotEnabled()
+
+        compose.activityRule.scenario.recreate()
+        compose.setContent(hostContent)
+        compose.onNodeWithContentDescription("Восстановить пароль").assertIsNotEnabled()
+        compose.runOnIdle { assertEquals(listOf("known@example.test"), requests) }
+        compose.runOnIdle { delivery.complete(Unit) }
+        compose.onNodeWithText("Проверьте почту и перейдите по ссылке для восстановления пароля").assertIsDisplayed()
+        compose.onNodeWithText("Вернуться").performClick()
+
+        compose.onNodeWithText("Вернуться").assertDoesNotExist()
+        compose.onNodeWithText("Введите\nпароль").assertIsDisplayed()
+        password.assert(emptyPassword)
     }
 
     @Test fun emailInputValidatesAndOpensEachPasswordForm() {

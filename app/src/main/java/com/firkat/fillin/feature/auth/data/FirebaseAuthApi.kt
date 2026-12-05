@@ -25,7 +25,7 @@ interface FirebaseAuthApi {
 }
 
 @Serializable
-internal data class EmailLookupRequest(val email: String)
+internal data class EmailAddressRequest(val email: String)
 
 @Serializable
 internal data class EmailLookupResponse(val exists: Boolean)
@@ -33,6 +33,6 @@ internal data class EmailLookupResponse(val exists: Boolean)
 internal interface EmailLookupApi {
     @POST("api/v4/auth/email-exists")
     suspend fun emailExists(
-        @Body request: EmailLookupRequest
+        @Body request: EmailAddressRequest
     ): Response<EmailLookupResponse>
 }

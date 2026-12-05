@@ -13,7 +13,7 @@ internal class RetrofitEmailLookupRepository(private val api: EmailLookupApi?) :
     ): Boolean {
         val endpoint = api ?: throw ServerAuthFailure(ServerAuthError.NotConfigured)
         try {
-            val response = endpoint.emailExists(EmailLookupRequest(email))
+            val response = endpoint.emailExists(EmailAddressRequest(email))
             response.errorBody()?.close()
             if (response.code() == HTTP_NOT_FOUND) throw ServerAuthFailure(ServerAuthError.NotFound)
             return response.body()?.exists ?: throw ServerAuthFailure(ServerAuthError.Unavailable)

@@ -10,6 +10,7 @@ import com.firkat.fillin.feature.auth.ui.viewmodel.PasswordFormError
 import com.firkat.fillin.feature.auth.ui.viewmodel.PasswordFormMode
 import com.firkat.fillin.feature.auth.ui.viewmodel.PasswordFormStep
 import com.firkat.fillin.feature.auth.ui.viewmodel.PasswordFormViewModel
+import com.firkat.fillin.feature.auth.ui.viewmodel.PasswordResetStep
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -38,6 +39,8 @@ class PasswordFormViewModelTest {
     private var signInAction: suspend () -> Unit = {}
     private var createError: AuthError? = null
     private var sendError: AuthError? = null
+    private val resetRequests = mutableListOf<String>()
+    private var resetAction: suspend () -> Unit = {}
     private val signIns = mutableListOf<Pair<String, String>>()
     private val registrations = mutableListOf<Pair<String, String>>()
     private var sent = 0
@@ -77,7 +80,59 @@ class PasswordFormViewModelTest {
 
     private fun model(
         mode: PasswordFormMode
-    ) = PasswordFormViewModel(mode, email, repository)
+    ) = PasswordFormViewModel(mode, email, repository) { address ->
+        resetRequests += address
+        resetAction()
+    }
+
+    @Test
+    fun passwordResetUsesEnteredEmailAndIgnoresRepeatedTapsWhileSending() = runTest(dispatcher) {
+        val pending = CompletableDeferred<Unit>()
+        resetAction = { pending.await() }
+        val model = model(PasswordFormMode.SignIn)
+        val destinations = mutableListOf<PasswordFormDestination>()
+        backgroundScope.launch { model.navigation.toList(destinations) }
+
+        model.onForgotPassword()
+        model.onPasswordResetSubmitted()
+        model.onPasswordResetSubmitted()
+        model.onPasswordResetDismissed()
+        model.onForgotPassword()
+        model.onPasswordResetSubmitted()
+        runCurrent()
+
+        assertTrue(model.state.value.isPasswordResetVisible)
+        assertEquals(PasswordResetStep.Sending, model.state.value.passwordResetStep)
+        assertEquals(listOf(email), resetRequests)
+        assertEquals("", model.state.value.password)
+        pending.complete(Unit)
+        runCurrent()
+
+        assertEquals(PasswordResetStep.Sent, model.state.value.passwordResetStep)
+        assertTrue(destinations.isEmpty())
+        model.onPasswordResetDismissed()
+        assertFalse(model.state.value.isPasswordResetVisible)
+    }
+
+    @Test
+    fun passwordResetFailureRequiresManualRetry() = runTest(dispatcher) {
+        resetAction = { throw AuthFailure(AuthError.Network) }
+        val model = model(PasswordFormMode.SignIn)
+        model.onForgotPassword()
+        model.onPasswordResetSubmitted()
+        runCurrent()
+
+        assertTrue(model.state.value.isPasswordResetVisible)
+        assertEquals(PasswordResetStep.Failed(AuthError.Network), model.state.value.passwordResetStep)
+        assertEquals(listOf(email), resetRequests)
+
+        resetAction = {}
+        model.onPasswordResetSubmitted()
+        runCurrent()
+
+        assertEquals(listOf(email, email), resetRequests)
+        assertEquals(PasswordResetStep.Sent, model.state.value.passwordResetStep)
+    }
 
     @Test
     fun emptyPasswordIsRequiredInBothModes() {

@@ -33,6 +33,7 @@ import com.firkat.fillin.R
 import com.firkat.fillin.feature.auth.domain.AuthError
 import com.firkat.fillin.feature.auth.ui.components.AuthLayout
 import com.firkat.fillin.feature.auth.ui.components.AuthStepHeader
+import com.firkat.fillin.feature.auth.ui.components.PasswordResetSheet
 import com.firkat.fillin.feature.auth.ui.components.messageRes
 import com.firkat.fillin.feature.auth.ui.viewmodel.MIN_REGISTRATION_PASSWORD_LENGTH
 import com.firkat.fillin.feature.auth.ui.viewmodel.PasswordFormDestination
@@ -88,8 +89,21 @@ internal fun PasswordFormScreen(
                     keyboardController?.hide()
                 }
             },
+            onForgotPassword = {
+                focusManager.clearFocus()
+                keyboardController?.hide()
+                viewModel.onForgotPassword()
+            },
             onBack = onBack
         )
+        if (state.isPasswordResetVisible) {
+            PasswordResetSheet(
+                email = email,
+                step = state.passwordResetStep,
+                onSubmit = viewModel::onPasswordResetSubmitted,
+                onDismiss = viewModel::onPasswordResetDismissed
+            )
+        }
     }
 }
 
@@ -103,6 +117,7 @@ private fun PasswordFormContent(
     canSubmit: Boolean,
     onPasswordChange: (String) -> Unit,
     onSubmit: () -> Unit,
+    onForgotPassword: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -165,7 +180,8 @@ private fun PasswordFormContent(
             Spacer(Modifier.height(dimensions.spaceSmall))
             FMTextButton(
                 text = stringResource(R.string.email_forgot),
-                onClick = {},
+                onClick = onForgotPassword,
+                enabled = canSubmit,
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -256,6 +272,7 @@ private fun PasswordFormPreview(
             canSubmit = canSubmit,
             onPasswordChange = {},
             onSubmit = {},
+            onForgotPassword = {},
             onBack = {}
         )
     }

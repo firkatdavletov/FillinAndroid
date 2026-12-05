@@ -7,12 +7,15 @@ import com.firkat.fillin.feature.auth.data.FirebaseAuthApi
 import com.firkat.fillin.feature.auth.data.FirebaseAuthGateway
 import com.firkat.fillin.feature.auth.data.FirebaseAuthRepository
 import com.firkat.fillin.feature.auth.data.FirebaseServerAuthRepository
+import com.firkat.fillin.feature.auth.data.PasswordResetApi
 import com.firkat.fillin.feature.auth.data.RetrofitEmailLookupRepository
+import com.firkat.fillin.feature.auth.data.RetrofitPasswordResetRepository
 import com.firkat.fillin.feature.auth.data.SdkFirebaseAuthGateway
 import com.firkat.fillin.feature.auth.data.SdkFirebaseIdTokenProvider
 import com.firkat.fillin.feature.auth.domain.AuthRepository
 import com.firkat.fillin.feature.auth.domain.EmailLookupRepository
 import com.firkat.fillin.feature.auth.domain.FirebaseIdTokenProvider
+import com.firkat.fillin.feature.auth.domain.PasswordResetRepository
 import com.firkat.fillin.feature.auth.domain.ServerAuthRepository
 import com.firkat.fillin.feature.auth.ui.CredentialManagerGoogleSignInLauncher
 import com.firkat.fillin.feature.auth.ui.GoogleSignInLauncher
@@ -35,7 +38,7 @@ import org.koin.dsl.module
 import org.koin.dsl.onClose
 import retrofit2.Retrofit
 
-private class AuthRetrofit(val retrofit: Retrofit?)
+private class AuthRetrofit(val retrofit: Retrofit?, val passwordResetApi: PasswordResetApi?)
 
 val authModule = module {
     single { CredentialManager.create(androidContext()) }
@@ -57,16 +60,19 @@ val authModule = module {
         }, access = get())
     }
     single {
+        val client = get<OkHttpClient>(named("cloud")).newBuilder()
+            .connectTimeout(10, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS)
+            .callTimeout(20, TimeUnit.SECONDS).build()
         val retrofit = BuildConfig.FIREBASE_API_BASE_URL.takeIf(String::isNotBlank)?.let { url ->
             get<Retrofit>().newBuilder().baseUrl(url)
-                .client(
-                    get<OkHttpClient>(org.koin.core.qualifier.named("cloud")).newBuilder()
-                        .connectTimeout(10, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS)
-                        .callTimeout(20, TimeUnit.SECONDS).build()
-                )
+                .client(client)
                 .build()
         }
-        AuthRetrofit(retrofit)
+        val passwordResetApi = retrofit?.newBuilder()
+            ?.client(client.newBuilder().retryOnConnectionFailure(false).build())
+            ?.build()
+            ?.create(PasswordResetApi::class.java)
+        AuthRetrofit(retrofit, passwordResetApi)
     }
     single<ServerAuthRepository> {
         FirebaseServerAuthRepository(get<AuthRetrofit>().retrofit?.create(FirebaseAuthApi::class.java), get(), get())
@@ -74,8 +80,11 @@ val authModule = module {
     single<EmailLookupRepository> {
         RetrofitEmailLookupRepository(get<AuthRetrofit>().retrofit?.create(EmailLookupApi::class.java))
     }
+    single<PasswordResetRepository> {
+        RetrofitPasswordResetRepository(get<AuthRetrofit>().passwordResetApi)
+    }
     viewModel { EmailInputViewModel(get()) }
-    viewModel { parameters -> PasswordFormViewModel(parameters.get(), parameters.get(), get()) }
+    viewModel { parameters -> PasswordFormViewModel(parameters.get(), parameters.get(), get(), get()) }
     viewModel { EmailConfirmationViewModel(get()) }
     single<GoogleSignInLauncher> { CredentialManagerGoogleSignInLauncher(get()) }
     single<CoroutineDispatcher>(named("authIo")) { Dispatchers.IO }

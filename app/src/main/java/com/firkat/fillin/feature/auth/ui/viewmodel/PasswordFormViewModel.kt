@@ -6,6 +6,7 @@ import com.firkat.fillin.feature.auth.domain.AuthError
 import com.firkat.fillin.feature.auth.domain.AuthFailure
 import com.firkat.fillin.feature.auth.domain.AuthRepository
 import com.firkat.fillin.feature.auth.domain.AuthSession
+import com.firkat.fillin.feature.auth.domain.PasswordResetRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,6 +25,13 @@ internal enum class PasswordFormError { Required, TooShort }
 
 internal enum class PasswordFormDestination { EmailConfirmation, Account }
 
+internal sealed interface PasswordResetStep {
+    data object Ready : PasswordResetStep
+    data object Sending : PasswordResetStep
+    data object Sent : PasswordResetStep
+    data class Failed(val error: AuthError) : PasswordResetStep
+}
+
 internal enum class PasswordFormStep {
     Password, SubmittingPassword, SendingEmail, RetryEmail, EmailSent;
 
@@ -34,13 +42,16 @@ internal data class PasswordFormState(
     val password: String = "",
     val error: PasswordFormError? = null,
     val step: PasswordFormStep = PasswordFormStep.Password,
-    val firebaseError: AuthError? = null
+    val firebaseError: AuthError? = null,
+    val isPasswordResetVisible: Boolean = false,
+    val passwordResetStep: PasswordResetStep = PasswordResetStep.Ready
 )
 
 internal class PasswordFormViewModel(
     private val mode: PasswordFormMode,
     private val email: String,
-    private val repository: AuthRepository
+    private val repository: AuthRepository,
+    private val passwordResetRepository: PasswordResetRepository
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(PasswordFormState())
     val state = mutableState.asStateFlow()
@@ -55,7 +66,7 @@ internal class PasswordFormViewModel(
 
     fun onSubmit(): Boolean {
         val current = state.value
-        if (!current.step.canSubmit) return false
+        if (!current.step.canSubmit || current.isPasswordResetVisible) return false
         if (current.step == PasswordFormStep.RetryEmail) {
             submit(PasswordFormStep.SendingEmail, repository::sendVerification)
             return true
@@ -81,6 +92,43 @@ internal class PasswordFormViewModel(
             }
         }
         return true
+    }
+
+    fun onForgotPassword() {
+        val current = state.value
+        if (mode != PasswordFormMode.SignIn || !current.step.canSubmit || current.isPasswordResetVisible) return
+        val step = if (current.passwordResetStep == PasswordResetStep.Sending) {
+            PasswordResetStep.Sending
+        } else {
+            PasswordResetStep.Ready
+        }
+        mutableState.update { it.copy(isPasswordResetVisible = true, passwordResetStep = step) }
+    }
+
+    fun onPasswordResetDismissed() {
+        mutableState.update { it.copy(isPasswordResetVisible = false) }
+    }
+
+    fun onPasswordResetSubmitted() {
+        val current = state.value
+        if (!current.isPasswordResetVisible) return
+        when (current.passwordResetStep) {
+            PasswordResetStep.Sending, PasswordResetStep.Sent -> return
+            PasswordResetStep.Ready, is PasswordResetStep.Failed -> Unit
+        }
+
+        mutableState.update { it.copy(passwordResetStep = PasswordResetStep.Sending) }
+        viewModelScope.launch {
+            val result = try {
+                passwordResetRepository.requestReset(email)
+                PasswordResetStep.Sent
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: AuthFailure) {
+                PasswordResetStep.Failed(failure.error)
+            }
+            mutableState.update { it.copy(passwordResetStep = result) }
+        }
     }
 
     private fun submit(
