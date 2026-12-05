@@ -16,6 +16,7 @@ import com.firkat.fillin.feature.budgetsetup.domain.BudgetSetupMode
 import com.firkat.fillin.feature.budgetsetup.ui.interactor.SetupAuthTarget
 import com.firkat.fillin.feature.budgetsetup.ui.interactor.SetupPage
 import com.firkat.fillin.feature.categories.domain.model.CategoryKind
+import com.firkat.fillin.feature.createfirstaccount.ui.FirstAccountSourceScreen
 import com.firkat.fillin.feature.launch.presentation.LaunchDestination
 import com.firkat.fillin.feature.main.ui.AppDestination
 import com.firkat.fillin.feature.operationhistory.domain.repository.CreateOperationResult
@@ -107,14 +108,14 @@ class AppNavigationViewModel(
                             it != AppRoute.Categories &&
                             it != AppRoute.Profile &&
                             it != AppRoute.Main &&
-                            it != AppRoute.CreateFirstAccount &&
+                            it !is AppRoute.CreateFirstAccount &&
                             !it.isBudgetSetup() &&
                             it !is AppRoute.ForecastDetails &&
                             it !is AppRoute.DailyLimitDetails
                         )
             }
         if (firstRestricted == 0) {
-            if (budgetReady) openMain() else openFirstAccount()
+            if (budgetReady) openMain() else openFirstAccountFromCurrentScreen()
         } else if (firstRestricted > 0) {
             while (entries.size > firstRestricted) entries.removeAt(entries.lastIndex)
         }
@@ -302,11 +303,11 @@ class AppNavigationViewModel(
         }
         when (destination) {
             LaunchDestination.Main -> openMain()
-            LaunchDestination.CreateFirstAccount -> openFirstAccount()
+            LaunchDestination.CreateFirstAccount -> openFirstAccount(FirstAccountSourceScreen.Launch)
             LaunchDestination.Auth, is LaunchDestination.EmailConfirmation -> when {
                 cloudAllowed -> replaceWith(AppRoute.Auth(confirmation?.email))
                 budgetReady -> openMain()
-                else -> openFirstAccount()
+                else -> openFirstAccount(FirstAccountSourceScreen.Launch)
             }
         }
     }
@@ -332,10 +333,10 @@ class AppNavigationViewModel(
             }
 
             first && authenticated && (accountChanged || route is AppRoute.Auth) -> {
-                if (budgetReady) openMain() else openFirstAccount()
+                if (budgetReady) openMain() else openFirstAccountFromCurrentScreen()
             }
 
-            budgetReady && route == AppRoute.CreateFirstAccount -> openMain()
+            budgetReady && route is AppRoute.CreateFirstAccount -> openMain()
 
             budgetReady && !setupFromProfile && route.isBudgetSetup() && setupAuth == null -> budgetChosen()
 
@@ -598,7 +599,7 @@ class AppNavigationViewModel(
             if (entries.size > 1) entries.removeAt(entries.lastIndex)
             return
         }
-        if (budgetReady) openMain() else openFirstAccount()
+        if (budgetReady) openMain() else openFirstAccount(FirstAccountSourceScreen.AuthenticationFlow)
     }
 
     internal fun continueAsGuestFromConfirmation(): Boolean {
@@ -623,7 +624,7 @@ class AppNavigationViewModel(
             resumeSetup()
             return
         }
-        if (budgetReady) openMain() else openFirstAccount()
+        if (budgetReady) openMain() else openFirstAccount(FirstAccountSourceScreen.AuthenticationFlow)
     }
 
     fun back() {
@@ -645,10 +646,29 @@ class AppNavigationViewModel(
         replaceWith(AppRoute.BudgetSetup(mode))
     }
 
-    private fun openFirstAccount() {
-        if (entries.lastOrNull() == AppRoute.CreateFirstAccount) return
+    private fun openFirstAccountFromCurrentScreen() {
+        val sourceScreen = if (entries.lastOrNull() is AppRoute.Auth) {
+            FirstAccountSourceScreen.AuthenticationFlow
+        } else {
+            FirstAccountSourceScreen.Main
+        }
+        openFirstAccount(sourceScreen)
+    }
+
+    private fun openFirstAccount(
+        sourceScreen: FirstAccountSourceScreen
+    ) {
+        if (entries.lastOrNull() is AppRoute.CreateFirstAccount) return
         clearSetup()
-        replaceWith(AppRoute.CreateFirstAccount)
+        replaceWith(AppRoute.CreateFirstAccount(sourceScreen))
+    }
+
+    internal fun switchAccountFromFirstAccount(
+        source: AppRoute.CreateFirstAccount
+    ) {
+        if (entries.lastOrNull() == source && source.sourceScreen == FirstAccountSourceScreen.Launch) {
+            replaceWith(AppRoute.Auth())
+        }
     }
 
     internal fun openMain() {

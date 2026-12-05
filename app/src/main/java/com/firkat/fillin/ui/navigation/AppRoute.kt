@@ -3,6 +3,7 @@ package com.firkat.fillin.ui.navigation
 import androidx.navigation3.runtime.NavKey
 import com.firkat.fillin.feature.budgetsetup.domain.BudgetSetupMode
 import com.firkat.fillin.feature.categories.domain.model.CategoryKind
+import com.firkat.fillin.feature.createfirstaccount.ui.FirstAccountSourceScreen
 import com.firkat.fillin.feature.plannedoperations.domain.model.PlannedOperationType
 import java.util.UUID
 import kotlinx.serialization.Serializable
@@ -26,7 +27,7 @@ sealed interface AppRoute : NavKey {
 
     @Serializable data class Auth(val confirmationEmail: String? = null) : AppRoute
 
-    @Serializable data object CreateFirstAccount : AppRoute
+    @Serializable data class CreateFirstAccount(val sourceScreen: FirstAccountSourceScreen) : AppRoute
 
     @Serializable data object AccountMethods : AppRoute
 

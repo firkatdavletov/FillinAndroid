@@ -86,6 +86,7 @@ import com.firkat.fillin.feature.budgetsetup.domain.ActiveBudgetCheck
 import com.firkat.fillin.feature.budgetsetup.domain.BudgetSetupMode
 import com.firkat.fillin.feature.categories.domain.model.CategoryKind
 import com.firkat.fillin.feature.createfirstaccount.di.createFirstAccountModule
+import com.firkat.fillin.feature.createfirstaccount.ui.FirstAccountSourceScreen
 import com.firkat.fillin.feature.launch.presentation.LaunchViewModel
 import com.firkat.fillin.feature.operationhistory.domain.model.Operation
 import com.firkat.fillin.feature.operationhistory.domain.model.OperationHistoryFilter
@@ -128,6 +129,8 @@ import org.koin.dsl.module
 
 @OptIn(KoinExperimentalAPI::class, KoinDelicateAPI::class, KoinInternalApi::class)
 class AppNavigationUiTest {
+    private val firstAccountFromLaunch = AppRoute.CreateFirstAccount(FirstAccountSourceScreen.Launch)
+    private val firstAccountFromAuth = AppRoute.CreateFirstAccount(FirstAccountSourceScreen.AuthenticationFlow)
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private val env = BudgetConnectionDeviceTest.Environment()
     private val access = object : AppAccess {
@@ -176,7 +179,7 @@ class AppNavigationUiTest {
 
     @Test fun existingCloudSetupOffersFamilyCodeWithoutCreatingAnotherBudget() {
         env.auth.login("owner")
-        show(expectedRoute = AppRoute.CreateFirstAccount)
+        show(expectedRoute = firstAccountFromLaunch)
         openExistingBudgetSetup()
         compose.waitUntil(5000) {
             compose.onAllNodesWithText("Вступить в семейный бюджет").fetchSemanticsNodes().isNotEmpty()
@@ -586,7 +589,7 @@ class AppNavigationUiTest {
         val tag = when (expectedRoute) {
             is AppRoute.Auth -> "auth_screen"
             AppRoute.Main -> "main_screen"
-            AppRoute.CreateFirstAccount -> "create_first_account_screen"
+            is AppRoute.CreateFirstAccount -> "create_first_account_screen"
             else -> error("Unexpected startup route: $expectedRoute")
         }
         compose.waitUntil(5000) { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
@@ -921,7 +924,7 @@ class AppNavigationUiTest {
         compose.waitUntil(5000) { compose.onAllNodesWithText("Проверьте\nпочту").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Продолжить без авторизации").performScrollTo().performClick()
         compose.onNodeWithTag("create_first_account_screen").assertIsDisplayed()
-        assertEquals(listOf(AppRoute.CreateFirstAccount), navigation.backStack)
+        assertEquals(listOf(firstAccountFromAuth), navigation.backStack)
     }
 
     @Test fun guestFromConfirmationReturnsToTheBudgetDraftWithLocalStorage() {
@@ -1076,7 +1079,7 @@ class AppNavigationUiTest {
 
     @Test fun activityRecreationRetainsAuthModelAndDoesNotReloadRestoredProfile() {
         env.auth.login("owner")
-        show(expectedRoute = AppRoute.CreateFirstAccount)
+        show(expectedRoute = firstAccountFromLaunch)
         compose.waitUntil { profileCalls == 1 }
         val originalModel = authModel
         compose.activityRule.scenario.recreate()
@@ -1223,12 +1226,31 @@ class AppNavigationUiTest {
         compose.onNodeWithTag("email_input").assertIsDisplayed()
     }
 
+    @Test fun firstAccountFromLaunchCanSwitchAccounts() {
+        env.auth.login("owner")
+        show(expectedRoute = firstAccountFromLaunch)
+        val switchAccount = compose.onNodeWithText("Сменить аккаунт").performScrollTo()
+        val createAccount = compose.onNodeWithText("Создать счёт").getUnclippedBoundsInRoot()
+        assertTrue(switchAccount.getUnclippedBoundsInRoot().top >= createAccount.bottom)
+
+        switchAccount.performClick()
+        compose.onNodeWithTag("auth_screen").assertIsDisplayed()
+        compose.onNodeWithTag("create_first_account_screen").assertDoesNotExist()
+        assertEquals(listOf(AppRoute.Auth()), navigation.backStack)
+
+        compose.onNodeWithText("Продолжить без авторизации").performClick()
+        compose.onNodeWithTag("create_first_account_screen").assertIsDisplayed()
+        compose.onNodeWithText("Сменить аккаунт").assertDoesNotExist()
+        assertEquals(listOf(firstAccountFromAuth), navigation.backStack)
+    }
+
     @Test fun coldLaunchGuestCanFillFirstAccountFormWithoutCreatingABudget() {
         show()
         assertEquals(listOf(AppRoute.Auth()), navigation.backStack)
         compose.onNodeWithText("Продолжить без авторизации").performClick()
         compose.onNodeWithTag("create_first_account_screen").assertIsDisplayed()
-        assertEquals(listOf(AppRoute.CreateFirstAccount), navigation.backStack)
+        compose.onNodeWithText("Сменить аккаунт").assertDoesNotExist()
+        assertEquals(listOf(firstAccountFromAuth), navigation.backStack)
 
         val name = compose.onNodeWithTag("first_account_name")
         val amount = compose.onNodeWithTag("first_account_amount")
@@ -1248,7 +1270,7 @@ class AppNavigationUiTest {
         compose.onNodeWithText("Создать счёт").performScrollTo().performClick()
         name.assertTextContains("Наличные")
         amount.assertTextContains("12,")
-        assertEquals(listOf(AppRoute.CreateFirstAccount), navigation.backStack)
+        assertEquals(listOf(firstAccountFromAuth), navigation.backStack)
         compose.onNodeWithTag("main_screen").assertDoesNotExist()
         assertTrue(env.server.creations.isEmpty())
     }
@@ -1257,7 +1279,7 @@ class AppNavigationUiTest {
         env.server.budgetExists = false
         show()
         compose.onNodeWithText("Продолжить с Google").performClick()
-        compose.waitUntil(5000) { navigation.backStack.toList() == listOf(AppRoute.CreateFirstAccount) }
+        compose.waitUntil(5000) { navigation.backStack.toList() == listOf(firstAccountFromAuth) }
         compose.onNodeWithTag("create_first_account_screen").assertIsDisplayed()
         assertEquals(1, pickerCalls)
     }
@@ -1358,7 +1380,7 @@ class AppNavigationUiTest {
 
     @Test fun restoredGoogleAccountCanSelectCloudBudgetInExistingSetup() {
         env.auth.login("owner")
-        show(expectedRoute = AppRoute.CreateFirstAccount)
+        show(expectedRoute = firstAccountFromLaunch)
         openExistingBudgetSetup()
         compose.onNodeWithText("Выберите бюджет").performScrollTo().performClick()
         compose.waitUntil(5000) {
@@ -1373,7 +1395,7 @@ class AppNavigationUiTest {
 
     @Test fun offlineSetupIsImmediateAndGrantPreservesDraft() {
         access.revoke()
-        show(expectedRoute = AppRoute.CreateFirstAccount)
+        show(expectedRoute = firstAccountFromLaunch)
         openExistingBudgetSetup()
         compose.onNodeWithTag("auth_screen").assertDoesNotExist()
         compose.onNodeWithTag("setup_cloud").assertDoesNotExist()

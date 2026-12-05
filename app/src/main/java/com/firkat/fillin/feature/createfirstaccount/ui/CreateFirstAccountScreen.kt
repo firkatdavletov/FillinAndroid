@@ -26,8 +26,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -48,7 +50,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.firkat.fillin.R
 import com.firkat.fillin.feature.budgetprofile.domain.BudgetCurrency
 import com.firkat.fillin.fmdesignsystem.FMBottomSheet
@@ -64,15 +69,30 @@ import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
 internal fun CreateFirstAccountScreen(
+    sourceScreen: FirstAccountSourceScreen,
+    onSwitchAccount: () -> Unit,
     viewModel: CreateFirstAccountViewModel = koinViewModel()
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    CreateFirstAccountContent(state = state, onAction = viewModel::onAction)
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val switchAccount by rememberUpdatedState(onSwitchAccount)
+    LaunchedEffect(viewModel, lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            viewModel.switchAccountEvents.collect { switchAccount() }
+        }
+    }
+    CreateFirstAccountContent(
+        state = state,
+        showSwitchAccount = sourceScreen == FirstAccountSourceScreen.Launch ||
+            sourceScreen == FirstAccountSourceScreen.AuthenticationFlow,
+        onAction = viewModel::onAction
+    )
 }
 
 @Composable
 private fun CreateFirstAccountContent(
     state: CreateFirstAccountState,
+    showSwitchAccount: Boolean,
     onAction: (CreateFirstAccountAction) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -102,6 +122,11 @@ private fun CreateFirstAccountContent(
                     onAmountChanged = { onAction(CreateFirstAccountAction.AmountChanged(it)) },
                     onCurrencyClick = { onAction(CreateFirstAccountAction.CurrencyClicked) },
                     onCreateClick = { onAction(CreateFirstAccountAction.CreateClicked) },
+                    onSwitchAccountClick = if (showSwitchAccount) {
+                        { onAction(CreateFirstAccountAction.SwitchAccountClicked) }
+                    } else {
+                        null
+                    },
                     modifier = formModifier
                 )
             }
@@ -263,6 +288,7 @@ private fun AccountForm(
     onAmountChanged: (String) -> Unit,
     onCurrencyClick: () -> Unit,
     onCreateClick: () -> Unit,
+    onSwitchAccountClick: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
     val focusManager = LocalFocusManager.current
@@ -311,6 +337,13 @@ private fun AccountForm(
             modifier = Modifier.fillMaxWidth(),
             trailingIcon = { Icon(imageVector = Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null) }
         )
+        if (onSwitchAccountClick != null) {
+            FMOutlinedButton(
+                text = stringResource(R.string.first_account_switch_account),
+                onClick = onSwitchAccountClick,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }
 
@@ -376,7 +409,7 @@ private fun currencyLabel(
 @Preview(name = "Wide, empty form", widthDp = 840, heightDp = 600, locale = "ru")
 @Composable
 private fun FirstAccountPreview() {
-    CreateFirstAccountContent(state = CreateFirstAccountState(), onAction = {})
+    CreateFirstAccountContent(state = CreateFirstAccountState(), showSwitchAccount = true, onAction = {})
 }
 
 @Preview(name = "Wide, filled form", widthDp = 960, heightDp = 640, locale = "ru", uiMode = UI_MODE_NIGHT_YES)
@@ -389,6 +422,7 @@ private fun FilledFirstAccountPreview() {
             amount = "1250,50",
             currency = BudgetCurrency.KZT
         ),
+        showSwitchAccount = false,
         onAction = {}
     )
 }

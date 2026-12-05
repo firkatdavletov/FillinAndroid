@@ -219,7 +219,7 @@ fun FillinNavHost(
         }
     }
     val authVisible = activeRoute is AppRoute.Auth || activeRoute == AppRoute.AccountMethods
-    if ((authVisible && state.page == EmailPage.Welcome) || activeRoute == AppRoute.CreateFirstAccount) {
+    if ((authVisible && state.page == EmailPage.Welcome) || activeRoute is AppRoute.CreateFirstAccount) {
         FirkMoneySystemBars()
     }
     LaunchedEffect(
@@ -553,8 +553,11 @@ fun FillinNavHost(
                     }
                 )
             }
-            entry<AppRoute.CreateFirstAccount> {
-                CreateFirstAccountScreen()
+            entry<AppRoute.CreateFirstAccount> { route ->
+                CreateFirstAccountScreen(
+                    sourceScreen = route.sourceScreen,
+                    onSwitchAccount = { navigation.switchAccountFromFirstAccount(route) }
+                )
             }
             entry<AppRoute.BudgetSetup>(metadata = metadata { put(SetupPageKey, SetupPage.Create) }) { route ->
                 setupContent(route, SetupPage.Create)

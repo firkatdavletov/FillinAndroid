@@ -13,6 +13,7 @@
     <string name="first_account_amount">Начальная сумма</string>
     <string name="first_account_amount_hint" translatable="false">0</string>
     <string name="first_account_submit">Создать счёт</string>
+    <string name="first_account_switch_account">Сменить аккаунт</string>
     <string name="first_account_preview_name">Мой счёт</string>
     <string name="first_account_preview_balance">Начальный баланс</string>
     <string name="first_account_preview_amount">%1$s %2$s</string>

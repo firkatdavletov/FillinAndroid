@@ -2,8 +2,10 @@ package com.firkat.fillin.feature.createfirstaccount.ui
 
 import androidx.lifecycle.ViewModel
 import com.firkat.fillin.feature.budgetprofile.domain.BudgetCurrency
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 
 internal data class CreateFirstAccountState(
@@ -20,11 +22,14 @@ internal sealed interface CreateFirstAccountAction {
     data class CurrencySelected(val currency: BudgetCurrency) : CreateFirstAccountAction
     data object CurrencyPickerDismissed : CreateFirstAccountAction
     data object CreateClicked : CreateFirstAccountAction
+    data object SwitchAccountClicked : CreateFirstAccountAction
 }
 
 internal class CreateFirstAccountViewModel : ViewModel() {
     private val mutableState = MutableStateFlow(CreateFirstAccountState())
     val state = mutableState.asStateFlow()
+    private val switchAccountChannel = Channel<Unit>(Channel.CONFLATED)
+    val switchAccountEvents = switchAccountChannel.receiveAsFlow()
 
     fun onAction(
         action: CreateFirstAccountAction
@@ -40,6 +45,7 @@ internal class CreateFirstAccountViewModel : ViewModel() {
                 it.copy(currencyPickerVisible = false)
             }
             CreateFirstAccountAction.CreateClicked -> Unit
+            CreateFirstAccountAction.SwitchAccountClicked -> switchAccountChannel.trySend(Unit)
         }
     }
 }
