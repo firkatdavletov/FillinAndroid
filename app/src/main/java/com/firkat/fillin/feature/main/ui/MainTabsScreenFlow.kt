@@ -60,6 +60,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import com.firkat.fillin.R
+import com.firkat.fillin.feature.dashboard.ui.FirkMoneyDashboardScreen
 import com.firkat.fillin.fmdesignsystem.FMIcons
 import com.firkat.fillin.fmdesignsystem.FMTheme
 import com.firkat.fillin.fmdesignsystem.R as FMR
@@ -121,7 +122,8 @@ internal fun MainTabsScreenFlow(
                 popTransitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
                 predictivePopTransitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
                 entryProvider = entryProvider {
-                    MainTab.entries.forEach { tab ->
+                    entry(MainTab.Dashboard) { FirkMoneyDashboardScreen() }
+                    MainTab.entries.filter { it != MainTab.Dashboard }.forEach { tab ->
                         entry(tab) {
                             Box(
                                 modifier = Modifier.fillMaxSize().padding(16.dp),

@@ -1585,7 +1585,7 @@ class AppNavigationUiTest {
     private fun assertMainTabsAreRoot() {
         compose.onNodeWithTag("main_screen").assertIsDisplayed()
         compose.onNodeWithTag("tab_Dashboard").assertIsSelected()
-        compose.onNodeWithTag("main_tab_content").assertTextEquals("Главная")
+        compose.onNodeWithText("Мой бюджет").assertIsDisplayed()
         compose.onNodeWithTag("auth_screen").assertDoesNotExist()
         compose.onNodeWithTag("create_first_account_screen").assertDoesNotExist()
         compose.runOnIdle { assertEquals(listOf(AppRoute.Main), navigation.backStack) }
@@ -1764,23 +1764,14 @@ class AppNavigationUiTest {
         assertHistoryTypeSelected(OperationType.Income)
     }
 
-    @Test fun forecastDetailsOpenFromDashboardAndRetainTabAcrossRestoration() {
+    @Test fun dashboardDetailsStayOnTheDashboard() {
         show(createdBudget = true)
-        compose.waitUntil(5000) { compose.onAllNodesWithTag("dashboard-grid").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("dashboard-grid").performScrollToNode(hasTestTag("dashboard-widget-balance-forecast"))
-        val details = compose.onNodeWithText("Подробный прогноз").performScrollTo()
-        scrollAboveMainNavigation("dashboard-grid", details)
-        details.performClick()
-        compose.waitUntil(5000) { navigation.backStack.lastOrNull() is AppRoute.ForecastDetails }
-        compose.onNodeWithText("Параметры").performClick()
-        val selectedParameters = hasText("Параметры") and isSelected()
-        compose.waitUntil(5000) { compose.onAllNodes(selectedParameters).fetchSemanticsNodes().isNotEmpty() }
-        compose.activityRule.scenario.recreate()
-        compose.setContent(hostContent)
-        compose.waitUntil(5000) { compose.onAllNodes(selectedParameters).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithContentDescription("Назад").performClick()
-        compose.waitUntil(5000) { navigation.backStack.toList() == listOf(AppRoute.Main) }
-        compose.onNodeWithTag("tab_Dashboard").assertIsSelected()
+        compose.onNodeWithContentDescription("Открыть расчёт дневного лимита").performScrollTo().performClick()
+        assertMainTabsAreRoot()
+
+        compose.onNodeWithText("Подробный прогноз").performScrollTo().performClick()
+        compose.onNodeWithText("Подробный прогноз").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(listOf(AppRoute.Main), navigation.backStack) }
     }
 
     @Test fun dashboardScrollSurvivesTabSwitchAndSavedStateRestoration() {

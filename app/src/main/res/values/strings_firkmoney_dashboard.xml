@@ -1,0 +1,19 @@
+<resources>
+    <string name="budget_overview_title">Мой бюджет</string>
+    <string name="budget_overview_example_date">5 декабря 2026</string>
+    <string name="budget_overview_remaining_today">Осталось на сегодня</string>
+    <string name="budget_overview_limit_details">Открыть расчёт дневного лимита</string>
+    <string name="budget_overview_upcoming">Ближайшие платежи</string>
+    <string name="budget_overview_example_mobile">Связь</string>
+    <string name="budget_overview_example_utilities">Коммунальные услуги</string>
+    <string name="budget_overview_example_salary">Зарплата</string>
+    <string name="budget_overview_example_tomorrow">Завтра</string>
+    <string name="budget_overview_example_in_three_days">Через 3 дня</string>
+    <string name="budget_overview_example_december_abbreviated">дек</string>
+    <string name="budget_overview_example_expected_income">Ожидаемый доход · 10 дек</string>
+    <string name="budget_overview_example_period">5–11 декабря · 7 дней</string>
+    <string name="budget_overview_chart_axis_thousands">%1$d тыс.</string>
+    <string name="budget_overview_chart_axis_date">%1$02d дек</string>
+    <string name="budget_overview_chart_summary">Остаток на 11 декабря по дневному лимиту %1$s, при текущем темпе %2$s</string>
+    <string name="budget_overview_income_amount">+%1$s</string>
+</resources>
