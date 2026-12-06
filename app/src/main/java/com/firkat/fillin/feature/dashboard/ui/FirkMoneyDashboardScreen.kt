@@ -53,7 +53,8 @@ private val sampleByPace = listOf(85_350, 82_600, 80_750, 75_700, 73_850, 72_000
 
 @Composable
 internal fun FirkMoneyDashboardScreen(
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    bottomContentPadding: Dp = 0.dp
 ) {
     BoxWithConstraints(
         modifier = modifier.fillMaxSize(),
@@ -113,7 +114,10 @@ internal fun FirkMoneyDashboardScreen(
                 .padding(horizontal = if (wide) 32.dp else 16.dp)
                 .widthIn(max = 1080.dp)
                 .fillMaxWidth()
-                .padding(top = if (wide) 32.dp else 22.dp, bottom = if (wide) 28.dp else 16.dp)
+                .padding(
+                    top = if (wide) 32.dp else 22.dp,
+                    bottom = bottomContentPadding + if (wide) 28.dp else 16.dp
+                )
         ) {
             Column(
                 modifier = Modifier.padding(bottom = if (wide) 24.dp else 18.dp),

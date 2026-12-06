@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -45,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -115,18 +117,32 @@ internal fun MainTabsScreenFlow(
             snackbarHost = { SaldomiSnackbarHost(hostState = snackbarHostState) },
             contentWindowInsets = WindowInsets.safeDrawing
         ) { padding ->
+            val layoutDirection = LocalLayoutDirection.current
+            val bottomContentPadding = padding.calculateBottomPadding()
             NavDisplay(
-                modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .absolutePadding(
+                        left = padding.calculateLeftPadding(layoutDirection),
+                        top = padding.calculateTopPadding(),
+                        right = padding.calculateRightPadding(layoutDirection)
+                    )
+                    .consumeWindowInsets(padding),
                 backStack = backStack,
                 transitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
                 popTransitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
                 predictivePopTransitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
                 entryProvider = entryProvider {
-                    entry(MainTab.Dashboard) { FirkMoneyDashboardScreen() }
+                    entry(MainTab.Dashboard) {
+                        FirkMoneyDashboardScreen(bottomContentPadding = bottomContentPadding)
+                    }
                     MainTab.entries.filter { it != MainTab.Dashboard }.forEach { tab ->
                         entry(tab) {
                             Box(
-                                modifier = Modifier.fillMaxSize().padding(16.dp),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(bottom = bottomContentPadding)
+                                    .padding(16.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
@@ -196,10 +212,14 @@ private fun MainTabsBottomBar(
         modifier = modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-            .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+            .padding(start = 8.dp, end = 8.dp, bottom = 12.dp),
         contentAlignment = Alignment.BottomCenter
     ) {
-        Column(Modifier.widthIn(max = 412.dp).fillMaxWidth()) {
+        Column(
+            Modifier
+                .widthIn(max = 420.dp)
+                .fillMaxWidth()
+        ) {
             if (showRecordButton) {
                 FloatingActionButton(
                     onClick = onRecordClick,
@@ -221,12 +241,15 @@ private fun MainTabsBottomBar(
             Surface(
                 modifier = Modifier.fillMaxWidth().testTag("main_tabs_bar"),
                 shape = CircleShape,
-                color = colors.surfaceContainerLow,
-                border = BorderStroke(1.dp, colors.outlineVariant),
-                shadowElevation = 6.dp
+                color = Color.Transparent,
+                border = BorderStroke(1.dp, colors.outlineVariant)
             ) {
                 Row(
-                    modifier = Modifier.padding(5.dp).height(IntrinsicSize.Min).selectableGroup(),
+                    modifier = Modifier
+                        .background(MaterialTheme.colorScheme.background.copy(alpha = 0.9f))
+                        .padding(5.dp)
+                        .height(IntrinsicSize.Min)
+                        .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     MainTab.entries.filter { it != MainTab.AddOperation }.forEach { tab ->
