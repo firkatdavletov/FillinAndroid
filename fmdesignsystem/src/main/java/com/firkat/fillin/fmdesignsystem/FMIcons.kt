@@ -6,6 +6,7 @@ import androidx.compose.ui.res.painterResource
 
 object FMIcons {
     val Home: Painter @Composable get() = painterResource(R.drawable.fm_ic_home)
+    val HomeSelected: Painter @Composable get() = painterResource(R.drawable.fm_ic_home_selected)
     val Wallet: Painter @Composable get() = painterResource(R.drawable.fm_ic_wallet)
     val Operations: Painter @Composable get() = painterResource(R.drawable.fm_ic_operations)
     val Plans: Painter @Composable get() = painterResource(R.drawable.fm_ic_plans)

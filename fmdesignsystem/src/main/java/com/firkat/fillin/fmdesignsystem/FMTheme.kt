@@ -108,6 +108,7 @@ private val fmMaterialColors = with(FMTheme.colors) {
 
 private val fmDarkAppColors = fmMaterialColors.copy(
     secondary = Color(0xFFFF805E),
+    secondaryContainer = Color(0xFF41302B),
     onSurfaceVariant = Color(0xFFB7C1C5),
     surfaceContainerLow = Color(0xFF20272B),
     outline = Color(0xFF839097),
@@ -119,6 +120,7 @@ private val fmLightAppColors = with(FMTheme.colors) {
         primary = accent,
         onPrimary = background,
         secondary = Color(0xFFAE3818),
+        secondaryContainer = Color(0xFFFFE6DC),
         background = Color(0xFFF4F3EF),
         onBackground = Color(0xFF192023),
         surface = Color(0xFFF4F3EF),

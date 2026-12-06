@@ -1531,12 +1531,13 @@ class AppNavigationUiTest {
     @Test fun allTabsNavigateAndSystemBackReturnsThroughDashboard() {
         show(createdBudget = true)
         assertMainTabsAreRoot()
-        for ((tab, title) in listOf("History" to "Операции", "Planned" to "Планы", "AddOperation" to "Записать")) {
+        for ((tab, title) in listOf("History" to "Операции", "Planned" to "Планы")) {
             compose.onNodeWithTag("tab_$tab").performClick().assertIsSelected()
             compose.onNodeWithTag("tab_Dashboard").assertIsNotSelected()
             compose.onNodeWithTag("main_tab_content").assertTextEquals(title)
             compose.onNodeWithText("Firk Money").assertIsDisplayed()
-            compose.onNodeWithContentDescription("Профиль").assertIsDisplayed().performClick()
+            compose.onNode(hasTestTag("tab_Profile") and hasAnyAncestor(hasTestTag("main_tabs_bar")))
+                .assertIsDisplayed().assertTextEquals("Профиль").performClick().assertIsNotSelected()
             compose.onNodeWithTag("main_tab_content").assertTextEquals(title)
             compose.onNodeWithTag("tab_$tab").performClick().assertIsSelected()
             compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
@@ -1545,6 +1546,26 @@ class AppNavigationUiTest {
         compose.onNodeWithTag("tab_Planned").performClick()
         compose.onNodeWithTag("tab_Dashboard").performClick()
         assertMainTabsAreRoot()
+    }
+
+    @Test fun recordFabOpensPlaceholderAboveTheSelectedTab() {
+        show(createdBudget = true)
+        compose.onNodeWithTag("tab_History").performClick()
+        val fab = compose.onNodeWithTag("record_operation_fab")
+        val bottomBar = compose.onNodeWithTag("main_tabs_bar")
+        compose.onNodeWithTag("tab_AddOperation").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Записать").assertIsDisplayed()
+        assertTrue(fab.getUnclippedBoundsInRoot().bottom < bottomBar.getUnclippedBoundsInRoot().top)
+
+        fab.performClick()
+        compose.onNodeWithTag("main_tab_content").assertTextEquals("Записать")
+        compose.onNodeWithTag("tab_History").assertIsSelected()
+        fab.assertDoesNotExist()
+
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithTag("main_tab_content").assertTextEquals("Операции")
+        compose.onNodeWithTag("tab_History").assertIsSelected()
+        fab.assertIsDisplayed()
     }
 
     @Test fun selectedMainTabSurvivesActivityRecreation() {

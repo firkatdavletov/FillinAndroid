@@ -29,20 +29,22 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -85,17 +87,24 @@ internal fun MainTabsScreenFlow(
     modifier: Modifier = Modifier
 ) {
     val backStack = rememberNavBackStack(MainTab.Dashboard)
-    val selectedTab = backStack.last() as MainTab
+    val isRecording = backStack.last() == MainTab.AddOperation
+    val selectedTab = backStack.last { it != MainTab.AddOperation } as MainTab
 
     FMTheme(darkTheme = isSystemInDarkTheme()) {
         Scaffold(
             modifier = modifier.fillMaxSize().testTag("main_screen"),
-            topBar = { MainTabsTopBar(onProfileClick = {}) },
+            topBar = { MainTabsTopBar() },
             bottomBar = {
                 MainTabsBottomBar(
                     selectedTab = selectedTab,
+                    showRecordButton = !isRecording,
+                    onRecordClick = {
+                        if (backStack.last() != MainTab.AddOperation) backStack.add(MainTab.AddOperation)
+                    },
+                    onProfileClick = {},
                     onTabClick = { tab ->
-                        if (tab != selectedTab) {
+                        if (backStack.last() == MainTab.AddOperation) backStack.removeAt(backStack.lastIndex)
+                        if (tab != backStack.last()) {
                             if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
                             if (tab != MainTab.Dashboard) backStack.add(tab)
                         }
@@ -135,7 +144,6 @@ internal fun MainTabsScreenFlow(
 
 @Composable
 private fun MainTabsTopBar(
-    onProfileClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
@@ -164,17 +172,6 @@ private fun MainTabsTopBar(
                     letterSpacing = (-0.06).em
                 )
             )
-            OutlinedIconButton(
-                onClick = onProfileClick,
-                shape = MaterialTheme.shapes.small,
-                border = BorderStroke(1.dp, colors.outline)
-            ) {
-                Icon(
-                    painter = FMIcons.Profile,
-                    contentDescription = stringResource(R.string.navigation_profile),
-                    modifier = Modifier.size(21.dp)
-                )
-            }
         }
         HorizontalDivider(
             modifier = Modifier.widthIn(max = 1080.dp).fillMaxWidth().padding(horizontal = 16.dp),
@@ -186,73 +183,110 @@ private fun MainTabsTopBar(
 @Composable
 private fun MainTabsBottomBar(
     selectedTab: MainTab,
+    showRecordButton: Boolean,
     onTabClick: (MainTab) -> Unit,
+    onProfileClick: () -> Unit,
+    onRecordClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
-    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        HorizontalDivider(color = colors.outlineVariant)
-        Row(
-            modifier = Modifier
-                .windowInsetsPadding(
-                    WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
-                )
-                .widthIn(max = 676.dp)
-                .fillMaxWidth()
-                .padding(8.dp)
-                .height(IntrinsicSize.Min)
-                .selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            MainTab.entries.forEach { tab ->
-                val selected = tab == selectedTab
-                val isRecordTab = tab == MainTab.AddOperation
-                val containerColor = when {
-                    isRecordTab -> colors.primary
-                    selected -> colors.surfaceContainerLow
-                    else -> Color.Transparent
-                }
-                val selectedColor = if (isRecordTab) colors.onPrimary else colors.secondary
-                Tab(
-                    selected = selected,
-                    onClick = { onTabClick(tab) },
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+            .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        Column(Modifier.widthIn(max = 412.dp).fillMaxWidth()) {
+            if (showRecordButton) {
+                FloatingActionButton(
+                    onClick = onRecordClick,
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .heightIn(min = 48.dp)
-                        .testTag("tab_${tab.name}")
-                        .background(containerColor)
-                        .drawWithContent {
-                            drawContent()
-                            if (selected) {
-                                val stroke = 2.dp.toPx()
-                                val y = size.height - stroke / 2
-                                drawLine(selectedColor, Offset(0f, y), Offset(size.width, y), strokeWidth = stroke)
-                            }
-                        },
-                    selectedContentColor = selectedColor,
-                    unselectedContentColor = if (isRecordTab) colors.onPrimary else colors.onSurfaceVariant
+                        .align(Alignment.End)
+                        .padding(end = 2.dp, bottom = 12.dp)
+                        .testTag("record_operation_fab"),
+                    shape = CircleShape,
+                    containerColor = colors.primary,
+                    contentColor = colors.onPrimary
                 ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 2.dp, vertical = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        Icon(painter = tab.icon, contentDescription = null, modifier = Modifier.size(21.dp))
-                        Text(
-                            text = stringResource(tab.label),
-                            style = FMTheme.typography.button.copy(
-                                fontSize = 11.sp,
-                                lineHeight = 14.sp,
-                                fontWeight = FontWeight.SemiBold
-                            ),
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    Icon(
+                        painter = FMIcons.Add,
+                        contentDescription = stringResource(R.string.notice),
+                        modifier = Modifier.size(26.dp)
+                    )
                 }
             }
+            Surface(
+                modifier = Modifier.fillMaxWidth().testTag("main_tabs_bar"),
+                shape = CircleShape,
+                color = colors.surfaceContainerLow,
+                border = BorderStroke(1.dp, colors.outlineVariant),
+                shadowElevation = 6.dp
+            ) {
+                Row(
+                    modifier = Modifier.padding(5.dp).height(IntrinsicSize.Min).selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    MainTab.entries.filter { it != MainTab.AddOperation }.forEach { tab ->
+                        val selected = tab == selectedTab
+                        MainTabsBarItem(
+                            label = stringResource(tab.label),
+                            icon = if (selected && tab == MainTab.Dashboard) FMIcons.HomeSelected else tab.icon,
+                            selected = selected,
+                            onClick = { onTabClick(tab) },
+                            modifier = Modifier.weight(1f).testTag("tab_${tab.name}")
+                        )
+                    }
+                    MainTabsBarItem(
+                        label = stringResource(R.string.navigation_profile),
+                        icon = FMIcons.Profile,
+                        selected = false,
+                        onClick = onProfileClick,
+                        modifier = Modifier.weight(1f).testTag("tab_Profile")
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MainTabsBarItem(
+    label: String,
+    icon: Painter,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = MaterialTheme.colorScheme
+    Tab(
+        selected = selected,
+        onClick = onClick,
+        modifier = modifier
+            .fillMaxHeight()
+            .heightIn(min = 52.dp)
+            .clip(CircleShape)
+            .background(if (selected) colors.secondaryContainer else Color.Transparent),
+        selectedContentColor = colors.secondary,
+        unselectedContentColor = colors.onSurfaceVariant
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 1.dp, vertical = 3.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Icon(painter = icon, contentDescription = null, modifier = Modifier.size(23.dp))
+            Text(
+                text = label,
+                style = FMTheme.typography.button.copy(
+                    fontSize = 12.sp,
+                    lineHeight = 14.4.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                ),
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -264,7 +298,6 @@ private fun MainTabsBottomBar(
 private fun MainTabsTopBarPreview() {
     FMTheme(darkTheme = isSystemInDarkTheme()) {
         MainTabsTopBar(
-            onProfileClick = {},
             modifier = Modifier.background(MaterialTheme.colorScheme.surface)
         )
     }
@@ -273,6 +306,7 @@ private fun MainTabsTopBarPreview() {
 @Preview(name = "Dashboard", widthDp = 411)
 @Preview(name = "Dashboard dark", widthDp = 411, uiMode = UI_MODE_NIGHT_YES)
 @Preview(name = "Large text", widthDp = 320, fontScale = 2f)
+@Preview(name = "Wide screen", widthDp = 840)
 @Composable
 private fun DashboardTabPreview() {
     MainTabsBottomBarPreview(MainTab.Dashboard)
@@ -295,18 +329,22 @@ private fun PlansTabPreview() {
 @Preview(name = "Record", widthDp = 411)
 @Preview(name = "Record dark", widthDp = 411, uiMode = UI_MODE_NIGHT_YES)
 @Composable
-private fun RecordTabPreview() {
-    MainTabsBottomBarPreview(MainTab.AddOperation)
+private fun RecordScreenBottomBarPreview() {
+    MainTabsBottomBarPreview(MainTab.Dashboard, showRecordButton = false)
 }
 
 @Composable
 private fun MainTabsBottomBarPreview(
-    selectedTab: MainTab
+    selectedTab: MainTab,
+    showRecordButton: Boolean = true
 ) {
     FMTheme(darkTheme = isSystemInDarkTheme()) {
         MainTabsBottomBar(
             selectedTab = selectedTab,
+            showRecordButton = showRecordButton,
             onTabClick = {},
+            onProfileClick = {},
+            onRecordClick = {},
             modifier = Modifier.background(MaterialTheme.colorScheme.surface)
         )
     }
