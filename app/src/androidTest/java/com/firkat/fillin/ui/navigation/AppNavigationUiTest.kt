@@ -650,24 +650,21 @@ class AppNavigationUiTest {
     @Test fun localLaunchOpensMainWhileFirebaseRestores() {
         env.auth.session.value = AuthSession.Loading
         show(createdBudget = true)
-        compose.onNodeWithTag("main_screen").assertIsDisplayed()
+        assertMainTabsAreRoot()
         compose.runOnIdle { env.auth.login("owner") }
         compose.waitUntil(5000) { authModel.state.value.session is AuthSession.Authenticated }
-        compose.onNodeWithTag("main_screen").assertIsDisplayed()
-        assertEquals(listOf(AppRoute.Main), navigation.backStack)
+        assertMainTabsAreRoot()
         assertEquals(0, pickerCalls)
     }
 
-    @Test fun googleSignInFromProfileReturnsToDashboard() {
+    @Test fun googleSignInFromAuthenticationFlowReturnsToMainTabs() {
         show(createdBudget = true)
-        compose.onNodeWithContentDescription("Profile").performClick()
-        compose.onNodeWithText("Авторизоваться").performScrollTo().performClick()
+        compose.runOnIdle { navigation.openAuthentication() }
         compose.onNodeWithText("Продолжить с Google").performClick()
-        compose.onNodeWithTag("main_screen").assertIsDisplayed()
-        compose.onNodeWithTag("tab_Dashboard").assertIsSelected()
+        compose.waitUntil(5000) { compose.onNodeWithTag("main_screen").isDisplayed() }
+        assertMainTabsAreRoot()
         assertTrue(auth.session.value is AuthSession.Authenticated)
         assertEquals(1, pickerCalls)
-        assertEquals(listOf(AppRoute.Main), navigation.backStack)
     }
 
     @Test fun logoutClearsMainHistoryEvenWhenTheLocalBudgetStillExists() {
@@ -1283,8 +1280,7 @@ class AppNavigationUiTest {
 
         compose.onNodeWithText("Создать счёт").performScrollTo().performClick()
         compose.waitUntil(5000) { compose.onAllNodesWithTag("main_screen").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("tab_Dashboard").assertIsSelected()
-        assertEquals(listOf(AppRoute.Main), navigation.backStack)
+        assertMainTabsAreRoot()
 
         val profile = runBlocking {
             env.registry.selected(null).also { saved ->
@@ -1534,13 +1530,44 @@ class AppNavigationUiTest {
 
     @Test fun allTabsNavigateAndSystemBackReturnsThroughDashboard() {
         show(createdBudget = true)
-        for (tab in listOf("History", "Planned")) {
+        assertMainTabsAreRoot()
+        for ((tab, title) in listOf("History" to "Операции", "Planned" to "Планы", "AddOperation" to "Записать")) {
             compose.onNodeWithTag("tab_$tab").performClick().assertIsSelected()
+            compose.onNodeWithTag("tab_Dashboard").assertIsNotSelected()
+            compose.onNodeWithTag("main_tab_content").assertTextEquals(title)
+            compose.onNodeWithText("Firk Money").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Профиль").assertIsDisplayed().performClick()
+            compose.onNodeWithTag("main_tab_content").assertTextEquals(title)
             compose.onNodeWithTag("tab_$tab").performClick().assertIsSelected()
             compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
-            compose.onNodeWithTag("tab_Dashboard").assertIsSelected()
+            assertMainTabsAreRoot()
         }
+        compose.onNodeWithTag("tab_Planned").performClick()
+        compose.onNodeWithTag("tab_Dashboard").performClick()
+        assertMainTabsAreRoot()
+    }
+
+    @Test fun selectedMainTabSurvivesActivityRecreation() {
+        show(createdBudget = true)
+        compose.onNodeWithTag("tab_History").performClick()
+        compose.onNodeWithTag("tab_Planned").performClick()
+
+        compose.activityRule.scenario.recreate()
+        compose.setContent(hostContent)
+
+        compose.onNodeWithTag("tab_Planned").assertIsSelected()
+        compose.onNodeWithTag("main_tab_content").assertTextEquals("Планы")
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        assertMainTabsAreRoot()
+    }
+
+    private fun assertMainTabsAreRoot() {
+        compose.onNodeWithTag("main_screen").assertIsDisplayed()
+        compose.onNodeWithTag("tab_Dashboard").assertIsSelected()
+        compose.onNodeWithTag("main_tab_content").assertTextEquals("Главная")
         compose.onNodeWithTag("auth_screen").assertDoesNotExist()
+        compose.onNodeWithTag("create_first_account_screen").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(listOf(AppRoute.Main), navigation.backStack) }
     }
 
     @Test fun profileDetailsOpenOutsideMainAndBackReturnsToProfile() {

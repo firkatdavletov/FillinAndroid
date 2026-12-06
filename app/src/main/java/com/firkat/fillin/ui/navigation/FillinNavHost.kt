@@ -14,22 +14,16 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -70,7 +64,7 @@ import com.firkat.fillin.feature.dailylimit.ui.DailyLimitDetailsRoute
 import com.firkat.fillin.feature.dashboard.widgets.balanceforecast.ui.ForecastDetailsRoute
 import com.firkat.fillin.feature.editcategory.ui.EditCategoryRoute
 import com.firkat.fillin.feature.launch.presentation.LaunchViewModel
-import com.firkat.fillin.feature.main.ui.MainScreen
+import com.firkat.fillin.feature.main.ui.MainTabsScreenFlow
 import com.firkat.fillin.feature.operationhistory.ui.OperationCreateRoute
 import com.firkat.fillin.feature.operationhistory.ui.OperationDetailsRoute
 import com.firkat.fillin.feature.operationhistory.ui.bottomsheets.OperationPlanLinkBottomSheet
@@ -81,7 +75,6 @@ import com.firkat.fillin.feature.profile.ui.ProfileRoute
 import com.firkat.fillin.feature.sync.ui.CloudSyncRoute
 import com.firkat.fillin.ui.component.SnackbarType
 import com.firkat.fillin.ui.component.showSaldomiSnackbar
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
@@ -158,8 +151,6 @@ fun FillinNavHost(
     mainModels.bind(runtime.takeIf { AppRoute.Main in navigation.backStack })
     val snackbar = remember { SnackbarHostState() }
     val snackbarScope = rememberCoroutineScope()
-    val createOperationFocus = remember { FocusRequester() }
-    var restoreCreateOperationFocus by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val resources = androidx.compose.ui.platform.LocalResources.current
     val sheet = navigation.backStack.lastOrNull() as? AppRoute.OperationDetails
@@ -320,44 +311,7 @@ fun FillinNavHost(
                 }
             }
             entry<AppRoute.Main> {
-                val window = LocalWindowInfo.current
-                val atMain = navigation.backStack.lastOrNull() == AppRoute.Main
-                LaunchedEffect(restoreCreateOperationFocus, atMain, readOnly) {
-                    if (restoreCreateOperationFocus && atMain) {
-                        if (!readOnly) {
-                            snapshotFlow { window.isWindowFocused }.first { it }
-                            createOperationFocus.requestFocus()
-                        }
-                        restoreCreateOperationFocus = false
-                    }
-                }
-                MainScreen(
-                    modifier = Modifier.fillMaxSize(),
-                    readOnly = readOnly,
-                    onAccountClick = {
-                        navigation.openProfile()
-                    },
-                    onBack = {
-                        navigation.back()
-                    },
-                    snackbarHostState = snackbar,
-                    budgetViewModelStoreOwner = mainModels,
-                    selectedDestination = navigation.mainDestination,
-                    onSelectDestination = navigation::selectMainDestination,
-                    onForecastClick = { runtime?.scope?.id?.let(navigation::openForecast) },
-                    onCreateOperationClick = navigation::openOperationCreate,
-                    addOperationModifier = Modifier.focusRequester(createOperationFocus),
-                    onOperationClick = { operationId, resultKey ->
-                        runtime?.scope?.id?.let { scopeId ->
-                            navigation.openOperationDetails(operationId, resultKey, scopeId)
-                        }
-                    },
-                    onPlannedOperationEditorClick = { type, ruleId ->
-                        runtime?.scope?.id?.let { scopeId ->
-                            navigation.openPlanningRuleEditor(type, scopeId, ruleId)
-                        }
-                    }
-                )
+                MainTabsScreenFlow(snackbarHostState = snackbar)
             }
             entry<AppRoute.PlanningRuleEditor> { route ->
                 val editorModels: MainBudgetViewModelStore = viewModel(key = "rule-editor-${route.requestId}")
@@ -370,7 +324,7 @@ fun FillinNavHost(
                             requestId = route.requestId,
                             onClose = {
                                 navigation.dismissPlanningRuleEditor(route)
-                            },
+                            }
                         )
                     }
                 }
@@ -409,13 +363,11 @@ fun FillinNavHost(
                             route.operationId,
                             onClose = { name ->
                                 if (navigation.dismissOperationPlanLink(route)) {
-                                    restoreCreateOperationFocus = true
                                     showLinked(name)
                                 }
                             },
                             onLinkedWithRemainder = { name, key ->
                                 navigation.openPaymentRemainder(route, route.operationId, route.budgetScopeId, key)
-                                restoreCreateOperationFocus = true
                                 showLinked(name)
                             }
                         )
