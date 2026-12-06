@@ -4,6 +4,7 @@ import android.content.res.Configuration.UI_MODE_NIGHT_YES
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -17,9 +18,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,25 +37,31 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.firkat.fillin.R
-import com.firkat.fillin.feature.budgetprofile.domain.BudgetCurrency
+import com.firkat.fillin.feature.dashboard.domain.calculation.CalculateDashboard
+import com.firkat.fillin.feature.dashboard.domain.calculation.DashboardCalculationInput
+import com.firkat.fillin.feature.dashboard.domain.calculation.DashboardExpectedIncome
+import com.firkat.fillin.feature.dashboard.domain.calculation.DashboardPayment
+import com.firkat.fillin.feature.dashboard.domain.model.DashboardStatus
+import com.firkat.fillin.feature.plannedincomes.domain.model.PlannedIncome
+import com.firkat.fillin.feature.plannedincomes.domain.model.PlannedIncomeStatus
 import com.firkat.fillin.fmdesignsystem.FMIcons
 import com.firkat.fillin.fmdesignsystem.FMTheme
-import com.firkat.fillin.ui.format.formatMoney
+import java.math.BigDecimal
+import java.time.Instant
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
-private val samplePayments = listOf(
-    DashboardPayment(6, R.string.budget_overview_example_mobile, R.string.budget_overview_example_tomorrow, 900),
-    DashboardPayment(
-        day = 8,
-        name = R.string.budget_overview_example_utilities,
-        dueDate = R.string.budget_overview_example_in_three_days,
-        amount = 3_200
-    )
-)
-private val sampleByLimit = listOf(84_800, 81_500, 79_100, 73_500, 71_100, 68_700, 98_300)
-private val sampleByPace = listOf(85_350, 82_600, 80_750, 75_700, 73_850, 72_000, 102_150)
+internal val dashboardDateLocale: Locale = Locale.forLanguageTag("ru-RU")
+internal val dashboardShortDate: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM", dashboardDateLocale)
+private val dashboardFullDate = DateTimeFormatter.ofPattern("d MMMM uuuu", dashboardDateLocale)
 
 @Composable
 internal fun FirkMoneyDashboardScreen(
+    state: DashboardUiState,
+    plannedIncome: PlannedIncome?,
+    incomePending: Boolean,
+    onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     bottomContentPadding: Dp = 0.dp
 ) {
@@ -68,49 +77,17 @@ internal fun FirkMoneyDashboardScreen(
         val remainingSize = (maxWidth.value * 0.057f).coerceIn(44f, 76f).sp
         val banknotesWidth = if (wide) (maxWidth * 0.23f).coerceAtMost(260.dp) else 180.dp
 
-        val daily: @Composable (Modifier) -> Unit = { cardModifier ->
-            DashboardDailyLimitCard(
-                remaining = 1_650,
-                limit = 2_400,
-                spent = 750,
-                padding = cardPadding,
-                figureSize = remainingSize,
-                onDetailsClick = {},
-                modifier = cardModifier
-            )
+        val dashboard = state.dashboard
+        val scrollState = rememberScrollState()
+        val scrollModifier = if (dashboard != null) {
+            Modifier.verticalScroll(scrollState).testTag("dashboard-grid")
+        } else {
+            Modifier
         }
-        val balance: @Composable (Modifier) -> Unit = { cardModifier ->
-            DashboardBalanceCard(
-                balance = 86_450,
-                padding = cardPadding,
-                figureSize = balanceSize,
-                banknotesWidth = banknotesWidth,
-                modifier = cardModifier
-            )
-        }
-        val payments: @Composable (Modifier) -> Unit = { cardModifier ->
-            DashboardPaymentsCard(
-                payments = samplePayments,
-                expectedIncome = 32_000,
-                padding = cardPadding,
-                modifier = cardModifier
-            )
-        }
-        val forecast: @Composable (Modifier) -> Unit = { cardModifier ->
-            DashboardForecastCard(
-                byLimit = sampleByLimit,
-                byPace = sampleByPace,
-                padding = cardPadding,
-                onDetailsClick = {},
-                modifier = cardModifier
-            )
-        }
-
         Column(
             modifier = Modifier
                 .fillMaxHeight()
-                .verticalScroll(rememberScrollState())
-                .testTag("dashboard-grid")
+                .then(scrollModifier)
                 .padding(horizontal = if (wide) 32.dp else 16.dp)
                 .widthIn(max = 1080.dp)
                 .fillMaxWidth()
@@ -133,18 +110,75 @@ internal fun FirkMoneyDashboardScreen(
                         fontWeight = FontWeight.SemiBold
                     )
                 )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(9.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val color = MaterialTheme.colorScheme.onSurfaceVariant
-                    Icon(FMIcons.Plans, contentDescription = null, modifier = Modifier.size(17.dp), tint = color)
-                    Text(
-                        text = stringResource(R.string.budget_overview_example_date),
-                        style = DashboardCaptionStyle,
-                        color = color
-                    )
+                if (dashboard != null) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val color = MaterialTheme.colorScheme.onSurfaceVariant
+                        Icon(FMIcons.Plans, contentDescription = null, modifier = Modifier.size(17.dp), tint = color)
+                        Text(
+                            text = dashboard.date.format(dashboardFullDate),
+                            style = DashboardCaptionStyle,
+                            color = color
+                        )
+                    }
                 }
+            }
+            if (dashboard == null) {
+                when (state.status) {
+                    DashboardStatus.LocalError, DashboardStatus.Forbidden -> {
+                        val message = if (state.status == DashboardStatus.LocalError) {
+                            R.string.dashboard_error_local_data
+                        } else {
+                            R.string.dashboard_error_forbidden
+                        }
+                        Text(stringResource(message))
+                        TextButton(onClick = onRetry) { Text(stringResource(R.string.dashboard_retry)) }
+                    }
+
+                    else -> Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                }
+                return@Column
+            }
+
+            val daily: @Composable (Modifier) -> Unit = { cardModifier ->
+                DashboardDailyLimitCard(
+                    result = dashboard.dailyLimit,
+                    padding = cardPadding,
+                    figureSize = remainingSize,
+                    onDetailsClick = {},
+                    modifier = cardModifier
+                )
+            }
+            val balance: @Composable (Modifier) -> Unit = { cardModifier ->
+                DashboardBalanceCard(
+                    balance = dashboard.availableMoney,
+                    padding = cardPadding,
+                    figureSize = balanceSize,
+                    banknotesWidth = banknotesWidth,
+                    modifier = cardModifier
+                )
+            }
+            val payments: @Composable (Modifier) -> Unit = { cardModifier ->
+                DashboardPaymentsCard(
+                    payments = dashboard.upcomingPayments,
+                    expectedIncome = plannedIncome,
+                    incomePending = incomePending,
+                    today = dashboard.date,
+                    padding = cardPadding,
+                    modifier = cardModifier
+                )
+            }
+            val forecast: @Composable (Modifier) -> Unit = { cardModifier ->
+                DashboardForecastCard(
+                    projection = dashboard.balanceForecast,
+                    padding = cardPadding,
+                    onDetailsClick = {},
+                    modifier = cardModifier
+                )
             }
             Column(verticalArrangement = Arrangement.spacedBy(gap)) {
                 if (wide) {
@@ -177,10 +211,6 @@ private fun DashboardCardRow(
     }
 }
 
-internal fun dashboardRubles(
-    amount: Int
-): String = formatMoney(amount.toBigDecimal(), BudgetCurrency.RUB.name)
-
 @Preview(name = "Phone", widthDp = 390, heightDp = 1200)
 @Preview(name = "Phone dark", widthDp = 390, heightDp = 1200, uiMode = UI_MODE_NIGHT_YES)
 @Preview(name = "Tablet", widthDp = 840, heightDp = 960)
@@ -189,6 +219,42 @@ internal fun dashboardRubles(
 @Composable
 private fun FirkMoneyDashboardPreview() {
     FMTheme(darkTheme = isSystemInDarkTheme()) {
-        FirkMoneyDashboardScreen(modifier = Modifier.background(MaterialTheme.colorScheme.background))
+        val date = LocalDate.of(2026, 12, 5)
+        val income = PlannedIncome(
+            id = "salary",
+            categoryId = "salary",
+            categoryName = "Зарплата",
+            plannedAmount = BigDecimal("32000"),
+            currency = "KZT",
+            dueOn = date.plusDays(5),
+            overdue = false,
+            status = PlannedIncomeStatus.Scheduled,
+            version = 1,
+            createdAt = Instant.EPOCH,
+            modifiedAt = Instant.EPOCH
+        )
+        val dashboard = CalculateDashboard.calculate(
+            DashboardCalculationInput(
+                asOf = Instant.parse("2026-12-05T06:00:00Z"),
+                accountingStartedAt = Instant.parse("2026-12-01T06:00:00Z"),
+                openingBalance = BigDecimal("86450"),
+                protectedReserve = BigDecimal.ZERO,
+                goalReserve = BigDecimal.ZERO,
+                operations = emptyList(),
+                categories = emptyList(),
+                payments = listOf(
+                    DashboardPayment("utility", "Коммунальные услуги", date.plusDays(3), BigDecimal("3200"))
+                ),
+                incomes = listOf(DashboardExpectedIncome(income.dueOn, income.remainingAmount, income.id, income.name)),
+                excludedVariableExpenseIds = emptySet()
+            )
+        )
+        FirkMoneyDashboardScreen(
+            state = DashboardUiState(status = DashboardStatus.Ready, dashboard = dashboard),
+            plannedIncome = income,
+            incomePending = false,
+            onRetry = {},
+            modifier = Modifier.background(MaterialTheme.colorScheme.background)
+        )
     }
 }

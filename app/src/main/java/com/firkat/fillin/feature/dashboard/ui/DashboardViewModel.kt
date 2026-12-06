@@ -44,7 +44,8 @@ class DashboardViewModel(
                 DashboardUiState(
                     date = it.dashboard?.date,
                     status = it.status,
-                    isRefreshing = it.isRefreshing
+                    isRefreshing = it.isRefreshing,
+                    dashboard = it.dashboard
                 )
             }.stateIn(
                 scope = viewModelScope,

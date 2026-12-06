@@ -62,7 +62,9 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import com.firkat.fillin.R
-import com.firkat.fillin.feature.dashboard.ui.FirkMoneyDashboardScreen
+import com.firkat.fillin.feature.budgetprofile.ui.ActiveBudgetContent
+import com.firkat.fillin.feature.budgetprofile.ui.MainBudgetViewModelStore
+import com.firkat.fillin.feature.dashboard.ui.FirkMoneyDashboardRoute
 import com.firkat.fillin.fmdesignsystem.FMIcons
 import com.firkat.fillin.fmdesignsystem.FMTheme
 import com.firkat.fillin.fmdesignsystem.R as FMR
@@ -87,6 +89,7 @@ internal enum class MainTab(@param:StringRes val label: Int) : NavKey {
 @Composable
 internal fun MainTabsScreenFlow(
     snackbarHostState: SnackbarHostState,
+    budgetViewModelStoreOwner: MainBudgetViewModelStore,
     modifier: Modifier = Modifier
 ) {
     val backStack = rememberNavBackStack(MainTab.Dashboard)
@@ -134,7 +137,9 @@ internal fun MainTabsScreenFlow(
                 predictivePopTransitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
                 entryProvider = entryProvider {
                     entry(MainTab.Dashboard) {
-                        FirkMoneyDashboardScreen(bottomContentPadding = bottomContentPadding)
+                        ActiveBudgetContent(viewModelStoreOwner = budgetViewModelStoreOwner) {
+                            FirkMoneyDashboardRoute(bottomContentPadding = bottomContentPadding)
+                        }
                     }
                     MainTab.entries.filter { it != MainTab.Dashboard }.forEach { tab ->
                         entry(tab) {

@@ -105,6 +105,7 @@ import com.firkat.fillin.feature.plannedoperations.domain.model.PlannedOperation
 import com.firkat.fillin.feature.plannedoperations.domain.repository.PlannedOperationsRepository
 import com.firkat.fillin.feature.sync.data.CloudBudgetSession
 import com.firkat.fillin.feature.sync.data.SyncBudgetSettings
+import com.firkat.fillin.ui.format.formatMoney
 import com.firkat.fillin.ui.theme.FillinTheme
 import java.time.LocalDate
 import junit.framework.TestCase.assertEquals
@@ -1762,6 +1763,15 @@ class AppNavigationUiTest {
         compose.onNodeWithText("Продолжить без авторизации").performClick()
         compose.onNodeWithTag("tab_History").performClick()
         assertHistoryTypeSelected(OperationType.Income)
+    }
+
+    @Test fun dashboardShowsTheActiveBudgetBalanceOffline() {
+        show(createdBudget = true)
+
+        val balance = hasText(formatMoney("321.00".toBigDecimal(), "KZT")) and
+            hasAnyAncestor(hasTestTag("dashboard-widget-total-balance"))
+        compose.waitUntil(5000) { compose.onAllNodes(balance).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(balance).performScrollTo().assertIsDisplayed()
     }
 
     @Test fun dashboardDetailsStayOnTheDashboard() {

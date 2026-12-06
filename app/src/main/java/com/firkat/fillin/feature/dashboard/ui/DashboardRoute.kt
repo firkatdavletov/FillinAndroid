@@ -17,6 +17,28 @@ import java.time.LocalDate
 import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
+internal fun FirkMoneyDashboardRoute(
+    modifier: Modifier = Modifier,
+    bottomContentPadding: Dp = 0.dp,
+    viewModel: DashboardViewModel = koinViewModel()
+) {
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.onEvent(DashboardEvent.Resume)
+    }
+
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val plannedOperations by viewModel.plannedOperations.collectAsStateWithLifecycle()
+    FirkMoneyDashboardScreen(
+        state = state,
+        plannedIncome = plannedOperations.income,
+        incomePending = plannedOperations.incomePending,
+        onRetry = { viewModel.onEvent(DashboardEvent.Retry) },
+        modifier = modifier,
+        bottomContentPadding = bottomContentPadding
+    )
+}
+
+@Composable
 fun DashboardRoute(
     modifier: Modifier = Modifier,
     viewModel: DashboardViewModel = koinViewModel(),

@@ -13,9 +13,24 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
+import com.firkat.fillin.feature.dashboard.domain.calculation.CalculateDashboard
+import com.firkat.fillin.feature.dashboard.domain.calculation.DashboardCalculationInput
+import com.firkat.fillin.feature.dashboard.domain.calculation.DashboardExpectedIncome
+import com.firkat.fillin.feature.dashboard.domain.calculation.DashboardOperation
+import com.firkat.fillin.feature.dashboard.domain.calculation.DashboardOperationKind
+import com.firkat.fillin.feature.dashboard.domain.calculation.DashboardPayment
+import com.firkat.fillin.feature.dashboard.domain.model.DashboardStatus
+import com.firkat.fillin.feature.dashboard.ui.DashboardUiState
 import com.firkat.fillin.feature.dashboard.ui.FirkMoneyDashboardScreen
-import com.firkat.fillin.feature.dashboard.ui.dashboardRubles
+import com.firkat.fillin.feature.dashboard.ui.dashboardShortDate
+import com.firkat.fillin.feature.dashboard.widgets.balanceforecast.ui.forecastDate
+import com.firkat.fillin.feature.plannedincomes.domain.model.PlannedIncome
+import com.firkat.fillin.feature.plannedincomes.domain.model.PlannedIncomeStatus
 import com.firkat.fillin.fmdesignsystem.FMTheme
+import com.firkat.fillin.ui.format.formatMoney
+import java.math.BigDecimal
+import java.time.Instant
+import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -25,7 +40,7 @@ class FirkMoneyDashboardUiTest {
     @get:Rule val compose = createComposeRule()
 
     @Test
-    fun compactDashboardShowsTheMockupDataInOneColumn() {
+    fun compactDashboardShowsTheBudgetDataInOneColumn() {
         show(widthDp = 390)
 
         val daily = compose.onNodeWithTag("dashboard-widget-daily-limit").getUnclippedBoundsInRoot()
@@ -33,19 +48,26 @@ class FirkMoneyDashboardUiTest {
         assertEquals(daily.left, balance.left)
         assertTrue(balance.top > daily.bottom)
 
+        val limit = requireNotNull(dashboard.dailyLimit)
+        val projection = dashboard.balanceForecast
+        val start = forecastDate(today, "d MMM yyyy")
+        val end = forecastDate(projection.endDate, "d MMM yyyy")
         val labels = listOf(
-            "5 декабря 2026", "Осталось на сегодня", dashboardRubles(1_650),
-            dashboardRubles(2_400), dashboardRubles(750), dashboardRubles(86_450),
-            "Ближайшие платежи", "Связь", dashboardRubles(900), "Коммунальные услуги", dashboardRubles(3_200),
-            "Ожидаемый доход · 10 дек", "Зарплата", "+${dashboardRubles(32_000)}",
-            "5–11 декабря · 7 дней", "Дефицит не ожидается", "105 тыс.", "85 тыс.", "65 тыс.",
-            "05 дек", "08 дек", "11 дек", "По дневному лимиту", "Текущий темп"
+            "27 ноября 2026", "Осталось на сегодня", dollars(limit.remainingToday.amount),
+            dollars(limit.dailyTarget.amount), dollars("750.50".toBigDecimal()), dollars("86100.25".toBigDecimal()),
+            "Ближайшие платежи", "Интернет", "Завтра", dollars("36.70".toBigDecimal()),
+            "Ожидаемый доход · ${income.dueOn.format(dashboardShortDate)}",
+            "Гонорар", "+${dollars(income.remainingAmount)}", "$start — $end · 60 дней",
+            "Дефицит не ожидается", "По дневному лимиту", "Текущий темп"
         )
         labels.forEach { label ->
             compose.onNodeWithText(label).performScrollTo().assertIsDisplayed()
         }
-        val summary = "Остаток на 11 декабря по дневному лимиту ${dashboardRubles(98_300)}, " +
-            "при текущем темпе ${dashboardRubles(102_150)}"
+        val limitEnding = requireNotNull(projection.byLimit.endingBalance)
+        val paceEnding = requireNotNull(projection.currentPace?.endingBalance)
+        val summary = "Остаток на ${projection.endDate.format(dashboardShortDate)} " +
+            "по дневному лимиту ${dollars(limitEnding.amount)}, " +
+            "при текущем темпе ${dollars(paceEnding.amount)}"
         compose.onNodeWithContentDescription(summary).performScrollTo().assertIsDisplayed()
     }
 
@@ -73,10 +95,61 @@ class FirkMoneyDashboardUiTest {
                 val widthPx = with(LocalDensity.current) { maxWidth.toPx() }
                 CompositionLocalProvider(LocalDensity provides Density(widthPx / widthDp)) {
                     FMTheme(darkTheme = true) {
-                        FirkMoneyDashboardScreen(Modifier.fillMaxSize())
+                        FirkMoneyDashboardScreen(
+                            state = DashboardUiState(status = DashboardStatus.Ready, dashboard = dashboard),
+                            plannedIncome = income,
+                            incomePending = false,
+                            onRetry = {},
+                            modifier = Modifier.fillMaxSize()
+                        )
                     }
                 }
             }
         }
+    }
+
+    private companion object {
+        val today: LocalDate = LocalDate.of(2026, 11, 27)
+        val now: Instant = Instant.parse("2026-11-27T06:00:00Z")
+        val income = PlannedIncome(
+            id = "income",
+            categoryId = "freelance",
+            categoryName = "Дополнительный доход",
+            plannedAmount = BigDecimal("850.90"),
+            currency = "USD",
+            dueOn = today.plusDays(8),
+            overdue = false,
+            status = PlannedIncomeStatus.Scheduled,
+            version = 1,
+            createdAt = now,
+            modifiedAt = now,
+            name = "Гонорар",
+            receivedAmount = BigDecimal("50")
+        )
+        val dashboard = CalculateDashboard.calculate(
+            DashboardCalculationInput(
+                asOf = now,
+                accountingStartedAt = now.minusSeconds(86_400),
+                openingBalance = BigDecimal("86850.75"),
+                protectedReserve = BigDecimal.ZERO,
+                goalReserve = BigDecimal.ZERO,
+                operations = listOf(
+                    DashboardOperation(
+                        "expense", "food", DashboardOperationKind.Expense, BigDecimal("750.50"), today, now
+                    )
+                ),
+                categories = emptyList(),
+                payments = listOf(
+                    DashboardPayment("internet", "Интернет", today.plusDays(1), BigDecimal("36.70"))
+                ),
+                incomes = listOf(DashboardExpectedIncome(income.dueOn, income.remainingAmount, income.id, income.name)),
+                excludedVariableExpenseIds = emptySet(),
+                currency = "USD"
+            )
+        )
+
+        fun dollars(
+            amount: BigDecimal
+        ): String = formatMoney(amount, "USD")
     }
 }

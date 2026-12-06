@@ -1,6 +1,5 @@
 package com.firkat.fillin.feature.dashboard.ui
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -49,25 +48,26 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.firkat.fillin.R
 import com.firkat.fillin.feature.budgetprofile.domain.BudgetCurrency
+import com.firkat.fillin.feature.dailylimit.domain.DailyLimitResult
+import com.firkat.fillin.feature.dashboard.domain.model.Money
+import com.firkat.fillin.feature.dashboard.domain.model.UpcomingPayment
+import com.firkat.fillin.feature.plannedincomes.domain.model.PlannedIncome
 import com.firkat.fillin.fmdesignsystem.FMIcons
 import com.firkat.fillin.fmdesignsystem.FMTheme
-import java.util.Locale
+import com.firkat.fillin.ui.format.formatMoney
+import java.math.MathContext
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 
 internal val DashboardCaptionStyle
     get() = FMTheme.typography.brand.copy(fontWeight = FontWeight.Medium, letterSpacing = 0.sp, fontSize = 12.sp)
 
-internal data class DashboardPayment(
-    val day: Int,
-    @param:StringRes val name: Int,
-    @param:StringRes val dueDate: Int,
-    val amount: Int
-)
+private val paymentDayFormat = DateTimeFormatter.ofPattern("dd", dashboardDateLocale)
+private val paymentMonthFormat = DateTimeFormatter.ofPattern("LLL", dashboardDateLocale)
 
 @Composable
 internal fun DashboardDailyLimitCard(
-    remaining: Int,
-    limit: Int,
-    spent: Int,
+    result: DailyLimitResult?,
     padding: Dp,
     figureSize: TextUnit,
     onDetailsClick: () -> Unit,
@@ -87,15 +87,18 @@ internal fun DashboardDailyLimitCard(
                     icon = FMIcons.Home,
                     modifier = Modifier.padding(end = 32.dp)
                 )
-                DashboardFigure(remaining, figureSize, Modifier.padding(top = 22.dp))
-                DailyLimitRuler(
-                    fraction = spent.toFloat() / limit,
-                    modifier = Modifier.padding(top = 22.dp, bottom = 12.dp)
-                )
+                DashboardFigure(result?.remainingToday, figureSize, Modifier.padding(top = 22.dp))
+                if (result != null && result.dailyTarget.amount.signum() > 0) {
+                    val fraction = result.spentToday.amount.divide(result.dailyTarget.amount, MathContext.DECIMAL32)
+                        .toFloat().coerceIn(0f, 1f)
+                    DailyLimitRuler(fraction, Modifier.padding(top = 22.dp, bottom = 12.dp))
+                } else {
+                    Spacer(Modifier.height(22.dp))
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Column(Modifier.weight(1f)) {
                         Text(text = stringResource(R.string.dashboard_daily_limit), style = DashboardCaptionStyle)
-                        DashboardAmount(limit)
+                        DashboardAmount(result?.dailyTarget)
                     }
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
                         Text(
@@ -103,7 +106,7 @@ internal fun DashboardDailyLimitCard(
                             style = DashboardCaptionStyle,
                             textAlign = TextAlign.End
                         )
-                        DashboardAmount(spent, modifier = Modifier.align(Alignment.End))
+                        DashboardAmount(result?.spentToday, modifier = Modifier.align(Alignment.End))
                     }
                 }
             }
@@ -123,7 +126,7 @@ internal fun DashboardDailyLimitCard(
 
 @Composable
 internal fun DashboardBalanceCard(
-    balance: Int,
+    balance: Money,
     padding: Dp,
     figureSize: TextUnit,
     banknotesWidth: Dp,
@@ -161,8 +164,10 @@ internal fun DashboardBalanceCard(
 
 @Composable
 internal fun DashboardPaymentsCard(
-    payments: List<DashboardPayment>,
-    expectedIncome: Int,
+    payments: List<UpcomingPayment>,
+    expectedIncome: PlannedIncome?,
+    incomePending: Boolean,
+    today: LocalDate,
     padding: Dp,
     modifier: Modifier = Modifier
 ) {
@@ -173,23 +178,46 @@ internal fun DashboardPaymentsCard(
                 icon = FMIcons.Plans
             )
             Spacer(Modifier.height(14.dp))
-            payments.forEach { payment ->
+            val colors = MaterialTheme.colorScheme
+            payments.forEachIndexed { index, payment ->
+                if (index > 0) HorizontalDivider(color = colors.outlineVariant)
+                val dueOn = payment.dueOn
+                val date = dueOn.format(dashboardShortDate)
                 DashboardPaymentRow(
-                    title = stringResource(payment.name),
-                    subtitle = stringResource(payment.dueDate),
-                    amount = payment.amount,
-                    day = payment.day,
+                    title = payment.categoryName,
+                    subtitle = when {
+                        dueOn < today -> stringResource(R.string.planned_expenses_overdue_due_date, date)
+                        dueOn == today -> stringResource(R.string.budget_overview_today)
+                        dueOn == today.plusDays(1) -> stringResource(R.string.budget_overview_tomorrow)
+                        else -> date
+                    },
+                    amount = payment.remainingAmount,
+                    paymentDate = dueOn,
                     modifier = Modifier.heightIn(min = 70.dp)
                 )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
-            DashboardPaymentRow(
-                title = stringResource(R.string.budget_overview_example_salary),
-                subtitle = stringResource(R.string.budget_overview_example_expected_income),
-                amount = expectedIncome,
-                day = null,
-                modifier = Modifier.padding(top = 14.dp).heightIn(min = 54.dp)
-            )
+            if (expectedIncome != null) {
+                if (payments.isNotEmpty()) HorizontalDivider(color = colors.outlineVariant)
+                DashboardPaymentRow(
+                    title = expectedIncome.name,
+                    subtitle = stringResource(
+                        if (expectedIncome.dueOn < today) R.string.planned_incomes_overdue_due_date
+                        else R.string.budget_overview_expected_income,
+                        expectedIncome.dueOn.format(dashboardShortDate)
+                    ),
+                    amount = Money(expectedIncome.remainingAmount, expectedIncome.currency),
+                    paymentDate = null,
+                    modifier = Modifier.padding(top = 14.dp).heightIn(min = 54.dp)
+                )
+            } else if (payments.isEmpty()) {
+                Text(
+                    text = stringResource(
+                        if (incomePending) R.string.dashboard_widget_loading else R.string.budget_overview_no_payments
+                    ),
+                    style = DashboardCaptionStyle,
+                    color = colors.onSurfaceVariant
+                )
+            }
         }
     }
 }
@@ -198,12 +226,12 @@ internal fun DashboardPaymentsCard(
 private fun DashboardPaymentRow(
     title: String,
     subtitle: String,
-    amount: Int,
-    day: Int?,
+    amount: Money,
+    paymentDate: LocalDate?,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
-    val income = day == null
+    val income = paymentDate == null
     val inlineAmount = LocalDensity.current.fontScale < 1.5f
     val caption = FMTheme.typography.description.copy(fontSize = 12.sp, lineHeight = 18.sp)
     Row(
@@ -211,7 +239,7 @@ private fun DashboardPaymentRow(
         horizontalArrangement = Arrangement.spacedBy(9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (day == null) {
+        if (paymentDate == null) {
             Surface(
                 modifier = Modifier.size(44.dp),
                 border = BorderStroke(1.dp, colors.outlineVariant),
@@ -230,12 +258,11 @@ private fun DashboardPaymentRow(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = String.format(Locale.ROOT, "%02d", day),
+                        text = paymentDate.format(paymentDayFormat),
                         style = DashboardCaptionStyle.copy(fontSize = 20.sp, lineHeight = 22.sp)
                     )
                     Text(
-                        text = stringResource(R.string.budget_overview_example_december_abbreviated)
-                            .uppercase(Locale.ROOT),
+                        text = paymentDate.format(paymentMonthFormat).uppercase(dashboardDateLocale),
                         style = DashboardCaptionStyle.copy(fontSize = 10.sp, lineHeight = 11.sp)
                     )
                 }
@@ -270,18 +297,25 @@ private fun DailyLimitRuler(
 
 @Composable
 private fun DashboardFigure(
-    amount: Int,
+    amount: Money?,
     size: TextUnit,
     modifier: Modifier = Modifier
 ) {
-    val value = dashboardRubles(amount)
-    val currency = BudgetCurrency.RUB.symbol
+    val value = amount?.let { formatMoney(it.amount, it.currency) }
+        ?: stringResource(R.string.dashboard_value_unavailable)
+    val symbol = BudgetCurrency.entries.firstOrNull { it.name == amount?.currency }?.symbol
     Text(
         text = buildAnnotatedString {
             append(value)
-            val symbolIndex = value.lastIndexOf(currency)
-            if (symbolIndex >= 0) {
-                addStyle(SpanStyle(fontSize = size * 0.55f, letterSpacing = (-0.02).em), symbolIndex, value.length)
+            if (symbol != null) {
+                val start = value.lastIndexOf(symbol)
+                if (start >= 0) {
+                    addStyle(
+                        SpanStyle(fontSize = size * 0.55f, letterSpacing = (-0.02).em),
+                        start,
+                        start + symbol.length
+                    )
+                }
             }
         },
         modifier = modifier,
@@ -297,12 +331,13 @@ private fun DashboardFigure(
 
 @Composable
 private fun DashboardAmount(
-    amount: Int,
+    amount: Money?,
     income: Boolean = false,
     modifier: Modifier = Modifier,
     fontSize: TextUnit = 16.sp
 ) {
-    val value = dashboardRubles(amount)
+    val value = amount?.let { formatMoney(it.amount, it.currency) }
+        ?: stringResource(R.string.dashboard_value_unavailable)
     Text(
         text = if (income) stringResource(R.string.budget_overview_income_amount, value) else value,
         modifier = modifier,

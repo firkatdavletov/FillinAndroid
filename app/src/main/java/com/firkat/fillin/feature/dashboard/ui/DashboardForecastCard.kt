@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -40,17 +41,22 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.firkat.fillin.R
+import com.firkat.fillin.feature.dashboard.domain.model.BalanceForecastProjection
+import com.firkat.fillin.feature.dashboard.domain.model.BalanceForecastStatus
+import com.firkat.fillin.feature.dashboard.domain.model.ForecastPoint
+import com.firkat.fillin.feature.dashboard.widgets.balanceforecast.ui.ForecastChartGeometry
+import com.firkat.fillin.feature.dashboard.widgets.balanceforecast.ui.forecastPeriod
 import com.firkat.fillin.fmdesignsystem.FMIcons
 import com.firkat.fillin.fmdesignsystem.FMTheme
+import com.firkat.fillin.ui.format.formatMoney
+import java.math.BigDecimal
+import java.text.NumberFormat
+import java.time.temporal.ChronoUnit
 import kotlin.math.ceil
-
-private const val FORECAST_MINIMUM = 65_000
-private const val FORECAST_MAXIMUM = 105_000
 
 @Composable
 internal fun DashboardForecastCard(
-    byLimit: List<Int>,
-    byPace: List<Int>,
+    projection: BalanceForecastProjection,
     padding: Dp,
     onDetailsClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -59,8 +65,18 @@ internal fun DashboardForecastCard(
     DashboardCard(modifier = modifier.testTag("dashboard-widget-balance-forecast")) {
         Column(Modifier.fillMaxWidth().padding(padding)) {
             DashboardCardTitle(title = stringResource(R.string.forecast_title), icon = FMIcons.Forecast)
+            if (projection.points.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.budget_overview_forecast_unavailable),
+                    modifier = Modifier.padding(top = 6.dp),
+                    style = DashboardCaptionStyle,
+                    color = colors.onSurfaceVariant
+                )
+                return@Column
+            }
+
             Text(
-                text = stringResource(R.string.budget_overview_example_period),
+                text = forecastPeriod(projection.startDate, projection.endDate),
                 modifier = Modifier.padding(top = 6.dp, bottom = 12.dp),
                 style = DashboardCaptionStyle,
                 color = colors.onSurfaceVariant
@@ -69,16 +85,32 @@ internal fun DashboardForecastCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(FMIcons.Check, contentDescription = null, modifier = Modifier.size(17.dp), tint = colors.tertiary)
+                val status = projection.status
+                val color = when (status) {
+                    BalanceForecastStatus.NORMAL -> colors.tertiary
+                    BalanceForecastStatus.INSUFFICIENT_DATA -> colors.onSurfaceVariant
+                    BalanceForecastStatus.CURRENT_PACE_RISK, BalanceForecastStatus.STRUCTURAL_DEFICIT -> colors.error
+                }
+                if (status == BalanceForecastStatus.NORMAL) {
+                    Icon(FMIcons.Check, contentDescription = null, modifier = Modifier.size(17.dp), tint = color)
+                }
                 Text(
-                    text = stringResource(R.string.forecast_no_deficit),
+                    text = when (status) {
+                        BalanceForecastStatus.NORMAL -> stringResource(R.string.forecast_no_deficit)
+                        BalanceForecastStatus.INSUFFICIENT_DATA -> stringResource(R.string.forecast_insufficient)
+                        BalanceForecastStatus.STRUCTURAL_DEFICIT -> stringResource(R.string.forecast_structural)
+                        BalanceForecastStatus.CURRENT_PACE_RISK -> stringResource(
+                            R.string.forecast_pace_risk,
+                            requireNotNull(projection.currentPace?.firstDeficitDate).format(dashboardShortDate)
+                        )
+                    },
                     style = FMTheme.typography.button.copy(fontSize = 14.sp),
-                    color = colors.tertiary
+                    color = color
                 )
             }
             DashboardForecastPlot(
-                byLimit = byLimit,
-                byPace = byPace,
+                byLimit = projection.points,
+                byPace = projection.currentPacePoints.orEmpty(),
                 modifier = Modifier.padding(top = 15.dp, bottom = 10.dp)
             )
             FlowRow(
@@ -86,7 +118,9 @@ internal fun DashboardForecastCard(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 ForecastLegendItem(stringResource(R.string.forecast_by_limit), colors.secondary, dashed = false)
-                ForecastLegendItem(stringResource(R.string.forecast_current_pace), colors.onSurface, dashed = true)
+                if (!projection.currentPacePoints.isNullOrEmpty()) {
+                    ForecastLegendItem(stringResource(R.string.forecast_current_pace), colors.onSurface, dashed = true)
+                }
             }
             HorizontalDivider(Modifier.padding(top = 13.dp), color = colors.outlineVariant)
             TextButton(
@@ -109,13 +143,22 @@ internal fun DashboardForecastCard(
 
 @Composable
 private fun DashboardForecastPlot(
-    byLimit: List<Int>,
-    byPace: List<Int>,
+    byLimit: List<ForecastPoint>,
+    byPace: List<ForecastPoint>,
     modifier: Modifier = Modifier
 ) {
     val labelStyle = DashboardCaptionStyle.copy(fontSize = 10.sp, lineHeight = 14.sp)
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val axis = listOf(FORECAST_MAXIMUM, (FORECAST_MINIMUM + FORECAST_MAXIMUM) / 2, FORECAST_MINIMUM)
+    val start = byLimit.first().date
+    val end = byLimit.last().date
+    val geometry = remember(byLimit, byPace) {
+        ForecastChartGeometry(byLimit + byPace, start, end)
+    }
+    val axis = listOf(geometry.maximum, (geometry.minimum + geometry.maximum) / BigDecimal(2), geometry.minimum)
+    val inThousands = geometry.maximum - geometry.minimum >= BigDecimal(2_000)
+    val numberFormat = NumberFormat.getNumberInstance(dashboardDateLocale).apply {
+        maximumFractionDigits = if (inThousands) 1 else 3
+    }
     val height = 88.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -127,8 +170,16 @@ private fun DashboardForecastPlot(
             horizontalAlignment = Alignment.End
         ) {
             axis.forEach { value ->
+                val label = if (inThousands) {
+                    stringResource(
+                        R.string.budget_overview_chart_axis_thousands,
+                        numberFormat.format(value.movePointLeft(3))
+                    )
+                } else {
+                    numberFormat.format(value)
+                }
                 Text(
-                    text = stringResource(R.string.budget_overview_chart_axis_thousands, value / 1000),
+                    text = label,
                     style = labelStyle,
                     textAlign = TextAlign.End,
                     color = muted
@@ -136,13 +187,21 @@ private fun DashboardForecastPlot(
             }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            ForecastLines(byLimit, byPace, Modifier.fillMaxWidth().height(height))
+            ForecastLines(byLimit, byPace, geometry, Modifier.fillMaxWidth().height(height))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                listOf(5, 8, 11).forEach { day ->
+                val midpoint = start.plusDays(ChronoUnit.DAYS.between(start, end) / 2)
+                listOf(start, midpoint, end).distinct().forEach { date ->
                     Text(
-                        text = stringResource(R.string.budget_overview_chart_axis_date, day),
+                        text = date.format(dashboardShortDate),
+                        modifier = Modifier.weight(1f),
                         style = labelStyle,
-                        color = muted
+                        color = muted,
+                        textAlign = when {
+                            start == end -> TextAlign.Center
+                            date == start -> TextAlign.Start
+                            date == end -> TextAlign.End
+                            else -> TextAlign.Center
+                        }
                     )
                 }
             }
@@ -152,16 +211,18 @@ private fun DashboardForecastPlot(
 
 @Composable
 private fun ForecastLines(
-    byLimit: List<Int>,
-    byPace: List<Int>,
+    byLimit: List<ForecastPoint>,
+    byPace: List<ForecastPoint>,
+    geometry: ForecastChartGeometry,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
-    val summary = stringResource(
-        R.string.budget_overview_chart_summary,
-        dashboardRubles(byLimit.last()),
-        dashboardRubles(byPace.last())
-    )
+    val end = byLimit.last()
+    val date = end.date.format(dashboardShortDate)
+    val limitAmount = formatMoney(end.balance.amount, end.balance.currency)
+    val summary = byPace.lastOrNull()?.balance?.let {
+        stringResource(R.string.budget_overview_chart_summary, date, limitAmount, formatMoney(it.amount, it.currency))
+    } ?: stringResource(R.string.budget_overview_chart_summary_limit_only, date, limitAmount)
     Canvas(
         modifier.semantics {
             role = Role.Image
@@ -172,46 +233,61 @@ private fun ForecastLines(
         listOf(plotInset, center.y, size.height - plotInset).forEach { y ->
             drawLine(colors.outlineVariant, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
         }
-        val limitPath = forecastPath(byLimit, plotInset)
-        val area = Path().apply {
-            addPath(limitPath)
-            lineTo(size.width, size.height)
-            lineTo(0f, size.height)
-            close()
+        fun position(
+            point: ForecastPoint
+        ): Offset {
+            val x = if (geometry.start == geometry.end) center.x else size.width * geometry.x(point.date)
+            val y = plotInset + (size.height - 2 * plotInset) * geometry.y(point.balance.amount)
+            return Offset(x, y)
         }
-        clipPath(area) {
-            val step = 6.dp.toPx()
-            val hatchCount = ceil((size.width + size.height) / step).toInt()
-            for (index in 0..hatchCount) {
-                val x = index * step
-                drawLine(
-                    color = colors.secondary.copy(alpha = 0.19f),
-                    start = Offset(x, 0f),
-                    end = Offset(x - size.height, size.height),
-                    strokeWidth = 1.dp.toPx()
-                )
+
+        val limitPositions = byLimit.map(::position)
+        if (limitPositions.size == 1) {
+            drawCircle(colors.secondary, radius = 2.5.dp.toPx(), center = limitPositions.single())
+        } else {
+            val limitPath = forecastPath(limitPositions)
+            val area = Path().apply {
+                addPath(limitPath)
+                lineTo(size.width, size.height)
+                lineTo(0f, size.height)
+                close()
             }
+            clipPath(area) {
+                val step = 6.dp.toPx()
+                val hatchCount = ceil((size.width + size.height) / step).toInt()
+                for (index in 0..hatchCount) {
+                    val x = index * step
+                    drawLine(
+                        color = colors.secondary.copy(alpha = 0.19f),
+                        start = Offset(x, 0f),
+                        end = Offset(x - size.height, size.height),
+                        strokeWidth = 1.dp.toPx()
+                    )
+                }
+            }
+            drawPath(limitPath, colors.secondary, style = Stroke(width = 2.5.dp.toPx(), join = StrokeJoin.Round))
         }
-        drawPath(limitPath, colors.secondary, style = Stroke(width = 2.5.dp.toPx(), join = StrokeJoin.Round))
-        drawPath(
-            path = forecastPath(byPace, plotInset),
-            color = colors.onSurface,
-            style = Stroke(width = 1.8.dp.toPx(), pathEffect = forecastDash())
-        )
+        val pacePositions = byPace.map(::position)
+        when {
+            pacePositions.size == 1 -> drawCircle(
+                colors.onSurface,
+                radius = 1.8.dp.toPx(),
+                center = pacePositions.single()
+            )
+            pacePositions.isNotEmpty() -> drawPath(
+                path = forecastPath(pacePositions),
+                color = colors.onSurface,
+                style = Stroke(width = 1.8.dp.toPx(), pathEffect = forecastDash())
+            )
+        }
     }
 }
 
-private fun DrawScope.forecastPath(
-    values: List<Int>,
-    inset: Float
+private fun forecastPath(
+    points: List<Offset>
 ): Path = Path().apply {
-    val plotHeight = size.height - 2 * inset
-    val plotWidth = size.width
-    val step = plotWidth / values.lastIndex
-    values.forEachIndexed { index, value ->
-        val fraction = (value - FORECAST_MINIMUM).toFloat() / (FORECAST_MAXIMUM - FORECAST_MINIMUM)
-        val y = inset + plotHeight * (1 - fraction)
-        if (index == 0) moveTo(0f, y) else lineTo(index * step, y)
+    points.forEachIndexed { index, point ->
+        if (index == 0) moveTo(point.x, point.y) else lineTo(point.x, point.y)
     }
 }
 

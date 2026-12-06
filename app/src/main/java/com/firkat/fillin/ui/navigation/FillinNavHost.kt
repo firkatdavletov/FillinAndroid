@@ -311,7 +311,7 @@ fun FillinNavHost(
                 }
             }
             entry<AppRoute.Main> {
-                MainTabsScreenFlow(snackbarHostState = snackbar)
+                MainTabsScreenFlow(snackbarHostState = snackbar, budgetViewModelStoreOwner = mainModels)
             }
             entry<AppRoute.PlanningRuleEditor> { route ->
                 val editorModels: MainBudgetViewModelStore = viewModel(key = "rule-editor-${route.requestId}")

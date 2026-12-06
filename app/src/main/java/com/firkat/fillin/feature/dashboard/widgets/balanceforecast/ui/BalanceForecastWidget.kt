@@ -140,28 +140,8 @@ internal fun ForecastHeading(
         val end = state.endDate
 
         if (start != null && end != null) {
-            val pattern = if (start.year == end.year) "d MMM" else "d MMM yyyy"
-            val count = (ChronoUnit.DAYS.between(start, end) + 1).toInt()
             Text(
-                stringResource(
-                    R.string.forecast_period_days,
-                    forecastDate(start, pattern),
-                    forecastDate(end, pattern),
-                    stringResource(
-                        when {
-                            count %
-                                100 in
-                                11..14 -> R.string.forecast_days_many
-
-                            count % 10 == 1 -> R.string.forecast_days_one
-
-                            count % 10 in 2..4 -> R.string.forecast_days_few
-
-                            else -> R.string.forecast_days_many
-                        },
-                        count
-                    )
-                ),
+                text = forecastPeriod(start, end),
                 style = MaterialTheme.typography.bodySmall
             )
         }
@@ -568,6 +548,27 @@ internal fun ForecastChart(
             }
         }
     }
+}
+
+@Composable
+internal fun forecastPeriod(
+    start: LocalDate,
+    end: LocalDate
+): String {
+    val pattern = if (start.year == end.year) "d MMM" else "d MMM yyyy"
+    val count = (ChronoUnit.DAYS.between(start, end) + 1).toInt()
+    val daysLabel = when {
+        count % 100 in 11..14 -> R.string.forecast_days_many
+        count % 10 == 1 -> R.string.forecast_days_one
+        count % 10 in 2..4 -> R.string.forecast_days_few
+        else -> R.string.forecast_days_many
+    }
+    return stringResource(
+        R.string.forecast_period_days,
+        forecastDate(start, pattern),
+        forecastDate(end, pattern),
+        stringResource(daysLabel, count)
+    )
 }
 
 internal fun forecastDate(

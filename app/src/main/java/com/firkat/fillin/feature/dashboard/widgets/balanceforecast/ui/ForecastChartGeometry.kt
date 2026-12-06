@@ -13,7 +13,8 @@ internal class ForecastChartGeometry(points: List<ForecastPoint>, val start: Loc
     private val low = minOf(BigDecimal.ZERO, points.minOfOrNull { it.balance.amount } ?: BigDecimal.ZERO)
     private val high = maxOf(BigDecimal.ZERO, points.maxOfOrNull { it.balance.amount } ?: BigDecimal.ZERO)
     private val padding = (high - low).max(BigDecimal.ONE) * BigDecimal("0.12")
-    private val maximum = high + padding
+    val minimum = low - padding
+    val maximum = high + padding
     private val range = high - low + padding * BigDecimal(2)
     fun y(
         value: BigDecimal
