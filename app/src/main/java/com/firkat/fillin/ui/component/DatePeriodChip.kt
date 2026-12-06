@@ -29,19 +29,7 @@ fun DatePeriodChip(
     onReset: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val label = if (isDefaultPeriod) {
-        dateFrom.format(MONTH_FORMAT).replaceFirstChar { it.titlecase(RUSSIAN_LOCALE) }
-    } else {
-        val months = stringArrayResource(R.array.date_period_chip_short_months)
-        val includeYear = dateFrom.year != dateTo.year
-        val dates = listOf(dateFrom, dateTo).map { date ->
-            buildString {
-                append("${date.dayOfMonth} ${months[date.monthValue - 1]}")
-                if (includeYear) append(" ${date.year}")
-            }
-        }
-        stringResource(R.string.date_period_chip_range, dates[0], dates[1])
-    }
+    val label = datePeriodLabel(dateFrom, dateTo, isDefaultPeriod)
     InputChip(
         selected = !isDefaultPeriod,
         onClick = onClick,
@@ -68,6 +56,26 @@ fun DatePeriodChip(
         },
         modifier = modifier,
     )
+}
+
+@Composable
+internal fun datePeriodLabel(
+    dateFrom: LocalDate,
+    dateTo: LocalDate,
+    isDefaultPeriod: Boolean
+): String {
+    if (isDefaultPeriod) {
+        return dateFrom.format(MONTH_FORMAT).replaceFirstChar { it.titlecase(RUSSIAN_LOCALE) }
+    }
+    val months = stringArrayResource(R.array.date_period_chip_short_months)
+    val includeYear = dateFrom.year != dateTo.year
+    val dates = listOf(dateFrom, dateTo).map { date ->
+        buildString {
+            append("${date.dayOfMonth} ${months[date.monthValue - 1]}")
+            if (includeYear) append(" ${date.year}")
+        }
+    }
+    return stringResource(R.string.date_period_chip_range, dates[0], dates[1])
 }
 
 private val RUSSIAN_LOCALE = Locale.forLanguageTag("ru")

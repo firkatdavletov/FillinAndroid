@@ -4,20 +4,24 @@ import android.content.res.Configuration.UI_MODE_NIGHT_YES
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -38,6 +42,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -46,24 +53,24 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.result.LocalResultEventBus
 import androidx.navigation3.runtime.result.ResultEffect
 import com.firkat.fillin.R
-import com.firkat.fillin.feature.dashboard.ui.MainScreenHeader
 import com.firkat.fillin.feature.operationhistory.domain.model.Operation
 import com.firkat.fillin.feature.operationhistory.domain.model.OperationPeriodTotals
 import com.firkat.fillin.feature.operationhistory.domain.model.OperationStatus
 import com.firkat.fillin.feature.operationhistory.domain.model.OperationType
 import com.firkat.fillin.feature.operationhistory.ui.bottomsheets.OperationHistoryBottomSheetHost
 import com.firkat.fillin.feature.sync.ui.BudgetSyncViewModel
+import com.firkat.fillin.fmdesignsystem.FMPrimaryButton
+import com.firkat.fillin.fmdesignsystem.FMTheme
 import com.firkat.fillin.ui.component.RefreshableContent
-import com.firkat.fillin.ui.component.SaldomiPrimaryButton
 import com.firkat.fillin.ui.component.showSaldomiSnackbar
 import com.firkat.fillin.ui.format.formatMoney
 import com.firkat.fillin.ui.theme.FillinTheme
@@ -99,13 +106,7 @@ fun OperationHistoryRoute(
         resultBus.removeResult(resultKey)
         scope.launch {
             snackbarHostState.showSaldomiSnackbar(
-                resources.getString(
-                    when (result.outcome) {
-                        EditOperationOutcome.Updated -> R.string.edit_operation_saved
-                        EditOperationOutcome.Corrected -> R.string.edit_operation_corrected
-                        EditOperationOutcome.Refunded -> R.string.edit_operation_refund_saved
-                    }
-                ),
+                resources.getString(result.outcome.historyMessage),
                 type = com.firkat.fillin.ui.component.SnackbarType.Success
             )
         }
@@ -124,6 +125,13 @@ fun OperationHistoryRoute(
     )
 }
 
+internal val EditOperationOutcome.historyMessage: Int
+    @StringRes get() = when (this) {
+        EditOperationOutcome.Updated -> R.string.edit_operation_saved
+        EditOperationOutcome.Corrected -> R.string.edit_operation_corrected
+        EditOperationOutcome.Refunded -> R.string.edit_operation_refund_saved
+    }
+
 @Composable
 fun OperationHistoryScreen(
     state: OperationHistoryUiState,
@@ -132,37 +140,68 @@ fun OperationHistoryScreen(
     onBack: () -> Unit = {},
     bottomBarOverlap: Dp = 0.dp,
     onCreateOperationClick: () -> Unit = {},
-    canWrite: Boolean = true
+    canWrite: Boolean = true,
+    parentHandlesTopInset: Boolean = false
 ) {
-    Column(Modifier.fillMaxSize()) {
-        MainScreenHeader(
-            modifier = Modifier
-                .padding(horizontal = 16.dp)
-                .statusBarsPadding(),
-            title = stringResource(R.string.operation_history_title)
-        )
-        OperationHistoryFilters(
-            filters = state.filters,
-            isCustomPeriod = state.isCustomPeriod,
-            totals = state.periodTotals,
-            isLoading = state.isInitialLoading,
-            onPeriodClick = { onEvent(OperationHistoryEvent.PeriodFilterOpened) },
-            onPeriodReset = { onEvent(OperationHistoryEvent.PeriodFilterReset) },
-            onTypeSelected = { onEvent(OperationHistoryEvent.TypeSelected(it)) }
-        )
-
-        key(state.filters.dateFrom, state.filters.dateTo) {
-            OperationHistoryContent(
-                state = state,
-                onOperationClick = onOperationClick,
-                onCreateOperationClick = onCreateOperationClick,
-                canWrite = canWrite,
-                onRefresh = { onEvent(OperationHistoryEvent.Refresh) },
-                onRetry = { onEvent(OperationHistoryEvent.Retry) },
-                onLoadNextPage = { onEvent(OperationHistoryEvent.LoadNextPage) },
-                bottomBarOverlap = bottomBarOverlap,
-                modifier = Modifier.weight(1f)
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxSize().testTag("operation_history_screen")
+            .background(MaterialTheme.colorScheme.background)
+            .then(if (parentHandlesTopInset) Modifier else Modifier.statusBarsPadding()),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        val wide = maxWidth > 700.dp
+        val totals: @Composable (Modifier) -> Unit = { modifier ->
+            OperationHistoryTotals(
+                totals = state.periodTotals,
+                selectedType = state.filters.type,
+                isLoading = state.isInitialLoading,
+                onTypeSelected = { onEvent(OperationHistoryEvent.TypeSelected(it)) },
+                modifier = modifier,
+                stacked = wide
             )
+        }
+        val list: @Composable (Modifier) -> Unit = { modifier ->
+            key(state.filters.dateFrom, state.filters.dateTo) {
+                OperationHistoryContent(
+                    state = state,
+                    onOperationClick = onOperationClick,
+                    onCreateOperationClick = onCreateOperationClick,
+                    canWrite = canWrite,
+                    onRefresh = { onEvent(OperationHistoryEvent.Refresh) },
+                    onRetry = { onEvent(OperationHistoryEvent.Retry) },
+                    onLoadNextPage = { onEvent(OperationHistoryEvent.LoadNextPage) },
+                    bottomBarOverlap = if (parentHandlesTopInset) 0.dp else bottomBarOverlap,
+                    wide = wide,
+                    modifier = modifier
+                )
+            }
+        }
+        Column(
+            modifier = Modifier
+                .padding(horizontal = if (wide) 32.dp else 16.dp)
+                .widthIn(max = 1080.dp)
+                .fillMaxWidth()
+                .padding(bottom = if (parentHandlesTopInset) bottomBarOverlap else 0.dp)
+                .padding(top = if (wide) 32.dp else 22.dp),
+            verticalArrangement = Arrangement.spacedBy(if (wide) 24.dp else 16.dp)
+        ) {
+            OperationHistoryHeader(
+                dateFrom = state.filters.dateFrom,
+                dateTo = state.filters.dateTo,
+                isCustomPeriod = state.isCustomPeriod,
+                onPeriodClick = { onEvent(OperationHistoryEvent.PeriodFilterOpened) },
+                onPeriodReset = { onEvent(OperationHistoryEvent.PeriodFilterReset) },
+                wide = wide
+            )
+            if (wide) {
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+                    totals(Modifier.weight(0.65f))
+                    list(Modifier.weight(1.45f))
+                }
+            } else {
+                totals(Modifier)
+                list(Modifier.weight(1f))
+            }
         }
     }
     OperationHistoryBottomSheetHost(
@@ -187,6 +226,7 @@ private fun OperationHistoryContent(
     onRetry: () -> Unit,
     onLoadNextPage: () -> Unit,
     bottomBarOverlap: Dp,
+    wide: Boolean,
     modifier: Modifier = Modifier
 ) {
     val latestState by rememberUpdatedState(state)
@@ -235,18 +275,17 @@ private fun OperationHistoryContent(
                     when {
                         displayed.isInitialLoading -> LoadingContent()
 
-                        displayed.error != null && displayed.operations.isEmpty() -> ErrorContent(
-                            error = displayed.error,
-                            onRetry = onRetry,
-                            modifier = Modifier.fillMaxSize(),
-                            enabled = !switching
-                        )
+                        displayed.error != null && displayed.operations.isEmpty() -> Box(Modifier.fillMaxWidth()) {
+                            ErrorContent(error = displayed.error, onRetry = onRetry, enabled = !switching)
+                        }
 
-                        displayed.operations.isEmpty() -> EmptyContent(
-                            onCreateOperationClick = onCreateOperationClick,
-                            canWrite = canWrite,
-                            enabled = !switching
-                        )
+                        displayed.operations.isEmpty() -> Box(Modifier.fillMaxWidth()) {
+                            EmptyContent(
+                                onCreateOperationClick = onCreateOperationClick,
+                                canWrite = canWrite,
+                                enabled = !switching
+                            )
+                        }
 
                         else -> OperationList(
                             operations = displayed.operations,
@@ -258,7 +297,8 @@ private fun OperationHistoryContent(
                             onOperationClick = onOperationClick,
                             onLoadNextPage = onLoadNextPage,
                             onRetry = onRetry,
-                            bottomBarOverlap = bottomBarOverlap
+                            bottomBarOverlap = bottomBarOverlap,
+                            wide = wide
                         )
                     }
                 }
@@ -281,6 +321,7 @@ private fun OperationList(
     onLoadNextPage: () -> Unit,
     onRetry: () -> Unit,
     bottomBarOverlap: Dp,
+    wide: Boolean,
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
@@ -288,6 +329,10 @@ private fun OperationList(
         remember(operations) {
             groupOperationsByDate(operations)
         }
+    val dayHeaderStyle = FMTheme.typography.status.copy(
+        fontSize = if (wide) 13.sp else 12.sp,
+        lineHeight = 18.sp
+    )
     val reachedListEnd by remember {
         derivedStateOf {
             val lastVisibleIndex =
@@ -334,39 +379,42 @@ private fun OperationList(
                 Row(
                     modifier =
                         Modifier
-                            .fillMaxWidth()
+                            .historyGroupCell(MaterialTheme.colorScheme.surfaceContainer, topBorder = true)
                             .semantics { heading() }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            .padding(horizontal = if (wide) 18.dp else 12.dp, vertical = 9.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = formatDateHeader(group.date),
                         modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurface,
+                        style = dayHeaderStyle
                     )
                     Text(
                         text = formatDayTotals(group.totals),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.widthIn(max = 150.dp),
+                        style = dayHeaderStyle,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.End
                     )
                 }
             }
 
-            items(
+            itemsIndexed(
                 items = group.operations,
-                key = Operation::id,
-                contentType = { "operation" }
-            ) { operation ->
+                key = { _, operation -> operation.id },
+                contentType = { _, _ -> "operation" }
+            ) { index, operation ->
                 OperationItem(
                     operation = operation,
                     onClick = { onOperationClick(operation.id) },
-                    modifier = Modifier.testTag("operation-${operation.id}"),
-                    enabled = enabled
+                    modifier = Modifier
+                        .padding(bottom = if (index == group.operations.lastIndex) 14.dp else 0.dp)
+                        .historyGroupCell(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .testTag("operation-${operation.id}"),
+                    enabled = enabled,
+                    wide = wide
                 )
             }
         }
@@ -402,6 +450,22 @@ private fun OperationList(
 }
 
 @Composable
+private fun Modifier.historyGroupCell(
+    background: Color,
+    topBorder: Boolean = false
+): Modifier {
+    val border = MaterialTheme.colorScheme.outlineVariant
+    return fillMaxWidth().background(background).drawBehind {
+        val line = 1.dp.toPx()
+        val inset = line / 2
+        drawLine(border, Offset(inset, 0f), Offset(inset, size.height), line)
+        drawLine(border, Offset(size.width - inset, 0f), Offset(size.width - inset, size.height), line)
+        drawLine(border, Offset(0f, size.height - inset), Offset(size.width, size.height - inset), line)
+        if (topBorder) drawLine(border, Offset(0f, inset), Offset(size.width, inset), line)
+    }
+}
+
+@Composable
 private fun LoadingContent(
     modifier: Modifier = Modifier
 ) {
@@ -421,7 +485,8 @@ private fun EmptyContent(
     enabled: Boolean = true
 ) {
     Column(
-        modifier = modifier.fillMaxSize().padding(24.dp),
+        modifier = modifier.historyGroupCell(MaterialTheme.colorScheme.surfaceContainerLow, topBorder = true)
+            .heightIn(min = 140.dp).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -432,13 +497,12 @@ private fun EmptyContent(
             textAlign = TextAlign.Center
         )
         if (canWrite) {
-            SaldomiPrimaryButton(
+            FMPrimaryButton(
+                text = stringResource(R.string.notice),
                 onClick = onCreateOperationClick,
                 enabled = enabled,
-                modifier = Modifier.fillMaxWidth().testTag("history-create")
-            ) {
-                Text(stringResource(R.string.notice))
-            }
+                modifier = Modifier.testTag("history-create")
+            )
         }
     }
 }
@@ -486,24 +550,23 @@ private fun ErrorContent(
     enabled: Boolean = true
 ) {
     Column(
-        modifier =
-            modifier
-                .padding(horizontal = 32.dp),
+        modifier = modifier.historyGroupCell(MaterialTheme.colorScheme.surfaceContainerLow, topBorder = true)
+            .heightIn(min = 140.dp).padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         Text(
             text = stringResource(error.messageResource),
             textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyLarge
         )
-        Button(
+        FMPrimaryButton(
+            text = stringResource(R.string.operation_history_retry),
             onClick = onRetry,
             enabled = enabled,
             modifier = Modifier.padding(top = 16.dp)
-        ) {
-            Text(stringResource(R.string.operation_history_retry))
-        }
+        )
     }
 }
 
@@ -553,21 +616,20 @@ internal fun formatDateHeader(
 
 private fun formatDayTotals(
     totals: List<OperationDayTotal>
-): String {
-    val amount = totals.sumOf {
-        when (it.type) {
-            OperationType.Expense -> (-it.amount)
-            OperationType.Income -> it.amount
-        }
-    }
-    val amountType = if (amount <= BigDecimal(0)) OperationType.Expense else OperationType.Income
-    return formatOperationAmount(amount.abs(), totals.first().currency, amountType)
+): String = totals.groupBy(OperationDayTotal::currency).entries.joinToString("\n") { (currency, amounts) ->
+    val amount = amounts.sumOf { if (it.type == OperationType.Expense) -it.amount else it.amount }
+    val amountType = if (amount.signum() < 0) OperationType.Expense else OperationType.Income
+    formatOperationAmount(amount.abs(), currency, amountType)
 }
 
-@Preview(showBackground = true)
+@Preview(name = "Operations", showBackground = true, widthDp = 400, heightDp = 790)
+@Preview(name = "Operations dark", showBackground = true, widthDp = 400, heightDp = 790, uiMode = UI_MODE_NIGHT_YES)
+@Preview(name = "Operations wide", showBackground = true, widthDp = 840, heightDp = 900)
+@Preview(name = "Operations wide dark", widthDp = 840, heightDp = 900, uiMode = UI_MODE_NIGHT_YES)
+@Preview(name = "Operations large font", showBackground = true, widthDp = 320, heightDp = 790, fontScale = 2f)
 @Composable
 private fun OperationHistoryPreview() {
-    FillinTheme(dynamicColor = false) {
+    FMTheme(darkTheme = isSystemInDarkTheme()) {
         OperationHistoryScreen(
             state =
                 OperationHistoryUiState(

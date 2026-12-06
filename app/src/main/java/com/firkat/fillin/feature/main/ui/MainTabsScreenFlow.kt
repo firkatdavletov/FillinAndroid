@@ -41,6 +41,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,19 +61,23 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import com.firkat.fillin.R
-import com.firkat.fillin.feature.budgetprofile.ui.ActiveBudgetContent
-import com.firkat.fillin.feature.budgetprofile.ui.MainBudgetViewModelStore
 import com.firkat.fillin.feature.dashboard.ui.FirkMoneyDashboardRoute
+import com.firkat.fillin.feature.operationhistory.ui.OperationHistoryDestination
+import com.firkat.fillin.feature.operationhistory.ui.OperationHistoryScreenFlow
+import com.firkat.fillin.feature.plannedoperations.domain.model.PlannedOperationType
+import com.firkat.fillin.feature.sync.ui.BudgetSyncViewModel
 import com.firkat.fillin.fmdesignsystem.FMIcons
 import com.firkat.fillin.fmdesignsystem.FMTheme
 import com.firkat.fillin.fmdesignsystem.R as FMR
 import com.firkat.fillin.ui.component.SaldomiSnackbarHost
 import kotlinx.serialization.Serializable
+import org.koin.compose.viewmodel.koinViewModel
 
 @Serializable
 internal enum class MainTab(@param:StringRes val label: Int) : NavKey {
@@ -89,59 +97,94 @@ internal enum class MainTab(@param:StringRes val label: Int) : NavKey {
 @Composable
 internal fun MainTabsScreenFlow(
     snackbarHostState: SnackbarHostState,
-    budgetViewModelStoreOwner: MainBudgetViewModelStore,
+    budgetId: String,
+    readOnly: Boolean,
+    onOperationLinkSelected: (String) -> Unit,
+    onOpenOperationPlan: (PlannedOperationType, String) -> Unit,
+    onDecideOperationRemainder: (String, String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val backStack = rememberNavBackStack(MainTab.Dashboard)
+    val historyStack = key(budgetId) { rememberNavBackStack(OperationHistoryDestination.List) }
+    val historyStateHolder = key(budgetId) { rememberSaveableStateHolder() }
+    val syncViewModel: BudgetSyncViewModel = koinViewModel()
+    val sync by syncViewModel.context.collectAsStateWithLifecycle()
+    val canWrite = !readOnly && sync.canWrite
     val isRecording = backStack.last() == MainTab.AddOperation
     val selectedTab = backStack.last { it != MainTab.AddOperation } as MainTab
+    val isOperationDetails = selectedTab == MainTab.History &&
+        historyStack.last() is OperationHistoryDestination.Details
+    val onRecordClick = {
+        if (canWrite && backStack.last() != MainTab.AddOperation) backStack.add(MainTab.AddOperation)
+    }
+    LaunchedEffect(readOnly, sync.ready, canWrite, isRecording) {
+        if (isRecording && (readOnly || sync.ready && !canWrite)) backStack.removeAt(backStack.lastIndex)
+    }
 
     FMTheme(darkTheme = isSystemInDarkTheme()) {
         Scaffold(
             modifier = modifier.fillMaxSize().testTag("main_screen"),
-            topBar = { MainTabsTopBar() },
+            topBar = { if (!isOperationDetails) MainTabsTopBar() },
             bottomBar = {
-                MainTabsBottomBar(
-                    selectedTab = selectedTab,
-                    showRecordButton = !isRecording,
-                    onRecordClick = {
-                        if (backStack.last() != MainTab.AddOperation) backStack.add(MainTab.AddOperation)
-                    },
-                    onProfileClick = {},
-                    onTabClick = { tab ->
-                        if (backStack.last() == MainTab.AddOperation) backStack.removeAt(backStack.lastIndex)
-                        if (tab != backStack.last()) {
-                            if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
-                            if (tab != MainTab.Dashboard) backStack.add(tab)
+                if (!isOperationDetails) {
+                    MainTabsBottomBar(
+                        selectedTab = selectedTab,
+                        showRecordButton = canWrite && !isRecording,
+                        onRecordClick = onRecordClick,
+                        onProfileClick = {},
+                        onTabClick = { tab ->
+                            if (backStack.last() == MainTab.AddOperation) backStack.removeAt(backStack.lastIndex)
+                            if (tab != backStack.last()) {
+                                if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+                                if (tab != MainTab.Dashboard) backStack.add(tab)
+                            }
                         }
-                    }
-                )
+                    )
+                }
             },
             snackbarHost = { SaldomiSnackbarHost(hostState = snackbarHostState) },
             contentWindowInsets = WindowInsets.safeDrawing
         ) { padding ->
             val layoutDirection = LocalLayoutDirection.current
             val bottomContentPadding = padding.calculateBottomPadding()
-            NavDisplay(
-                modifier = Modifier
+            val contentModifier = if (isOperationDetails) {
+                Modifier.fillMaxSize()
+            } else {
+                Modifier
                     .fillMaxSize()
                     .absolutePadding(
                         left = padding.calculateLeftPadding(layoutDirection),
                         top = padding.calculateTopPadding(),
                         right = padding.calculateRightPadding(layoutDirection)
                     )
-                    .consumeWindowInsets(padding),
+                    .consumeWindowInsets(padding)
+            }
+            NavDisplay(
+                modifier = contentModifier,
                 backStack = backStack,
+                onBack = { if (!isOperationDetails && backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
                 transitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
                 popTransitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
                 predictivePopTransitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
                 entryProvider = entryProvider {
                     entry(MainTab.Dashboard) {
-                        ActiveBudgetContent(viewModelStoreOwner = budgetViewModelStoreOwner) {
-                            FirkMoneyDashboardRoute(bottomContentPadding = bottomContentPadding)
+                        FirkMoneyDashboardRoute(bottomContentPadding = bottomContentPadding)
+                    }
+                    entry(MainTab.History) {
+                        historyStateHolder.SaveableStateProvider(MainTab.History.name) {
+                            OperationHistoryScreenFlow(
+                                backStack = historyStack,
+                                snackbarHostState = snackbarHostState,
+                                bottomContentPadding = if (isOperationDetails) 0.dp else bottomContentPadding,
+                                canWrite = canWrite,
+                                onCreateOperationClick = onRecordClick,
+                                onLinkSelected = onOperationLinkSelected,
+                                onOpenPlan = onOpenOperationPlan,
+                                onDecideRemainder = onDecideOperationRemainder
+                            )
                         }
                     }
-                    MainTab.entries.filter { it != MainTab.Dashboard }.forEach { tab ->
+                    listOf(MainTab.Planned, MainTab.AddOperation).forEach { tab ->
                         entry(tab) {
                             Box(
                                 modifier = Modifier

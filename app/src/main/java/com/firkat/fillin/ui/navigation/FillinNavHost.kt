@@ -311,7 +311,22 @@ fun FillinNavHost(
                 }
             }
             entry<AppRoute.Main> {
-                MainTabsScreenFlow(snackbarHostState = snackbar, budgetViewModelStoreOwner = mainModels)
+                ActiveBudgetContent(viewModelStoreOwner = mainModels) {
+                    val activeBudget = checkNotNull(runtime)
+                    val scopeId = activeBudget.scope.id
+                    MainTabsScreenFlow(
+                        snackbarHostState = snackbar,
+                        budgetId = activeBudget.profile.id,
+                        readOnly = readOnly,
+                        onOperationLinkSelected = { operationId ->
+                            navigation.openOperationPlanPicker(operationId, scopeId)
+                        },
+                        onOpenOperationPlan = { type, id -> navigation.openPlanningRuleEditor(type, scopeId, id) },
+                        onDecideOperationRemainder = { operationId, targetKey ->
+                            navigation.openOperationPaymentRemainder(operationId, scopeId, targetKey)
+                        }
+                    )
+                }
             }
             entry<AppRoute.PlanningRuleEditor> { route ->
                 val editorModels: MainBudgetViewModelStore = viewModel(key = "rule-editor-${route.requestId}")

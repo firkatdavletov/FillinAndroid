@@ -2,14 +2,19 @@ package com.firkat.fillin.feature.operationhistory.ui
 
 import android.content.res.Configuration.UI_MODE_NIGHT_YES
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -21,15 +26,17 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import com.firkat.fillin.R
 import com.firkat.fillin.feature.operationhistory.domain.model.Operation
 import com.firkat.fillin.feature.operationhistory.domain.model.OperationStatus
 import com.firkat.fillin.feature.operationhistory.domain.model.OperationType
-import com.firkat.fillin.ui.component.CategoryIconImage
-import com.firkat.fillin.ui.theme.FillinTheme
-import com.firkat.fillin.ui.theme.saldomiColors
+import com.firkat.fillin.fmdesignsystem.FMTheme
+import com.firkat.fillin.ui.component.CategoryInitialBadge
 import java.math.BigDecimal
 import java.time.LocalDate
 
@@ -38,7 +45,8 @@ internal fun OperationItem(
     operation: Operation,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    wide: Boolean = false
 ) {
     val isIncome = operation.type == OperationType.Income
     val hasRefund = operation.type == OperationType.Expense && operation.refundedAmount.signum() > 0
@@ -46,39 +54,43 @@ internal fun OperationItem(
     val amount = formatOperationAmount(operation.amount, operation.currency, operation.type)
     val amountColor = when {
         isFullyRefunded -> MaterialTheme.colorScheme.onSurfaceVariant
-        isIncome -> MaterialTheme.saldomiColors.income
+        isIncome -> MaterialTheme.colorScheme.tertiary
         else -> MaterialTheme.colorScheme.onSurface
     }
-    val amountStyle = MaterialTheme.typography.titleMedium.copy(
+    val amountStyle = FMTheme.typography.status.copy(
         color = amountColor,
-        fontWeight = FontWeight.Bold,
+        fontSize = if (wide) 16.sp else 14.sp,
+        lineHeight = 20.sp,
+        letterSpacing = (-0.045).em,
         textDecoration = if (isFullyRefunded) TextDecoration.LineThrough else TextDecoration.None
     )
 
     BoxWithConstraints(modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick)) {
-        val compact = maxWidth < 340.dp || LocalDensity.current.fontScale >= 1.5f
+        val compact = maxWidth < 310.dp || LocalDensity.current.fontScale >= 1.5f
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp)
+                .padding(horizontal = if (wide) 18.dp else 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(if (wide) 13.dp else 9.dp)
         ) {
-            CategoryIconImage(
-                iconCode = operation.categoryIconCode,
+            CategoryInitialBadge(
                 categoryName = operation.categoryName,
-                modifier = Modifier.padding(4.dp)
+                size = if (wide) 44.dp else 36.dp,
+                maxFontSize = if (wide) 19 else 16
             )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = operation.categoryName,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = FMTheme.typography.subtitle.copy(fontSize = if (wide) 16.sp else 15.sp, lineHeight = 20.sp),
                     fontWeight = FontWeight.SemiBold
                 )
                 operation.description?.takeIf(String::isNotBlank)?.let { description ->
                     Text(
                         text = description,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = FMTheme.typography.description.copy(fontSize = 13.sp, lineHeight = 18.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -93,14 +105,22 @@ internal fun OperationItem(
                                 R.string.operation_history_partially_refunded
                             }
                         ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = FMTheme.typography.status.copy(fontSize = 12.sp, lineHeight = 17.sp),
+                        color = MaterialTheme.colorScheme.secondary
                     )
                 }
                 if (compact) Text(amount, style = amountStyle)
             }
             if (!compact) {
-                Text(amount, modifier = Modifier.widthIn(max = 160.dp), style = amountStyle)
+                Text(amount, modifier = Modifier.widthIn(max = 160.dp), style = amountStyle, textAlign = TextAlign.End)
+            }
+            if (wide && !compact) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(14.dp)
+                )
             }
         }
     }
@@ -112,7 +132,7 @@ internal fun OperationItem(
 @Preview(name = "Fully refunded, large font", widthDp = 320, fontScale = 2f)
 @Composable
 private fun OperationItemFullyRefundedPreview() {
-    FillinTheme {
+    FMTheme(darkTheme = isSystemInDarkTheme()) {
         Surface { OperationItem(previewOperation.copy(refundedAmount = previewOperation.originalAmount), onClick = {}) }
     }
 }
@@ -123,7 +143,7 @@ private fun OperationItemFullyRefundedPreview() {
 @Preview(name = "Partially refunded, large font", widthDp = 320, fontScale = 2f)
 @Composable
 private fun OperationItemPartiallyRefundedPreview() {
-    FillinTheme {
+    FMTheme(darkTheme = isSystemInDarkTheme()) {
         Surface { OperationItem(previewOperation.copy(refundedAmount = BigDecimal("300.00")), onClick = {}) }
     }
 }
@@ -149,14 +169,14 @@ private val previewOperation = Operation(
 @Preview(name = "Wide", widthDp = 840)
 @Composable
 private fun OperationItemExpensePreview() {
-    FillinTheme { Surface { OperationItem(previewOperation, onClick = {}) } }
+    FMTheme(darkTheme = isSystemInDarkTheme()) { Surface { OperationItem(previewOperation, onClick = {}) } }
 }
 
 @Preview(name = "Income with unknown icon and no description")
 @Preview(name = "Income with unknown icon and no description, dark", uiMode = UI_MODE_NIGHT_YES)
 @Composable
 private fun OperationItemIncomePreview() {
-    FillinTheme {
+    FMTheme(darkTheme = isSystemInDarkTheme()) {
         Surface {
             OperationItem(
                 previewOperation.copy(

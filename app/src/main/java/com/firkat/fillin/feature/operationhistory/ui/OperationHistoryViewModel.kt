@@ -19,7 +19,12 @@ class OperationHistoryViewModel(
     private val history: OperationHistoryStore,
     private val clock: Clock = Clock.system(ZoneId.of("Asia/Almaty"))
 ) : ViewModel() {
-    private data class Query(val filter: OperationHistoryFilter, val limit: Int = 20, val id: Long = 0)
+    private data class Query(
+        val filter: OperationHistoryFilter,
+        val limit: Int = 20,
+        val id: Long = 0,
+        val attempt: Int = 0
+    )
 
     private val initialFilter = OperationHistoryFilter.currentMonth(LocalDate.now(clock))
     private val query = MutableStateFlow(Query(initialFilter))
@@ -116,7 +121,19 @@ class OperationHistoryViewModel(
                 }
             }
 
-            OperationHistoryEvent.Refresh, OperationHistoryEvent.Retry -> {
+            OperationHistoryEvent.Refresh -> {
+                history.requestSync()
+            }
+
+            OperationHistoryEvent.Retry -> {
+                val state = _uiState.value
+                if (state.error != null) {
+                    val hasOperations = state.operations.isNotEmpty()
+                    _uiState.update {
+                        it.copy(error = null, isInitialLoading = !hasOperations, isLoadingNextPage = hasOperations)
+                    }
+                    query.update { it.copy(attempt = it.attempt + 1) }
+                }
                 history.requestSync()
             }
         }

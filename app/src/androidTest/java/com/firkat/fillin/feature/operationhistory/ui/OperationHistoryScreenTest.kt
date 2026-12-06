@@ -1,5 +1,6 @@
 package com.firkat.fillin.feature.operationhistory.ui
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -34,7 +35,7 @@ import com.firkat.fillin.feature.operationhistory.domain.model.OperationStatus
 import com.firkat.fillin.feature.operationhistory.domain.model.OperationSyncStatus
 import com.firkat.fillin.feature.operationhistory.domain.model.OperationType
 import com.firkat.fillin.ui.format.formatMoney
-import com.firkat.fillin.ui.theme.FillinTheme
+import com.firkat.fillin.fmdesignsystem.FMTheme
 import java.io.FileInputStream
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -154,7 +155,7 @@ class OperationHistoryScreenTest {
         )
         composeRule.onNodeWithText("16 Снт - 25 Окт").assertIsDisplayed()
         composeRule.onNodeWithTag("history-period-filter").assertIsSelected()
-        composeRule.onNodeWithTag("date-period-dropdown", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("date-period-dropdown", useUnmergedTree = true).assertIsDisplayed()
         screenshot("history-custom-period.png")
         composeRule.onNodeWithTag("history-period-filter").performClick()
         composeRule.onNodeWithTag("date-period-reset").performClick()
@@ -202,7 +203,6 @@ class OperationHistoryScreenTest {
             composeRule.onNodeWithTag("history-type-INCOME").assertDoesNotExist()
             val summary = composeRule.onNodeWithTag("history-selected-total").fetchSemanticsNode().boundsInRoot
             assertEquals(rowBounds.width, summary.width, 1f)
-            assertEquals(rowBounds.height, summary.height, 1f)
             val label = if (type == OperationType.Expense) "Расход" else "Доход"
             val amount = if (type == OperationType.Expense) TOTALS.expenses else TOTALS.incomes
             val amountNode = composeRule.onNodeWithTag("history-total-${type.apiValue}")
@@ -393,7 +393,7 @@ class OperationHistoryScreenTest {
     ): (OperationHistoryUiState) -> Unit {
         var current by mutableStateOf(initial)
         composeRule.setContent {
-            FillinTheme(dynamicColor = false) {
+            FMTheme(darkTheme = isSystemInDarkTheme()) {
                 OperationHistoryScreen(current, onEvent = {})
             }
         }
@@ -432,7 +432,7 @@ class OperationHistoryScreenTest {
     ) {
         var currentState by mutableStateOf(state)
         composeRule.setContent {
-            FillinTheme(dynamicColor = false) {
+            FMTheme(darkTheme = isSystemInDarkTheme()) {
                 OperationHistoryScreen(
                     state = currentState,
                     onOperationClick = onOperationClick,

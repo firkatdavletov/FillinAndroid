@@ -1,10 +1,13 @@
 package com.firkat.fillin.feature.operationhistory.ui
 
+import com.firkat.fillin.feature.operationhistory.domain.model.OperationHistoryFilter
+import com.firkat.fillin.feature.operationhistory.domain.repository.OperationHistoryStore
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
@@ -60,8 +63,36 @@ class OperationHistoryRefreshTest {
         assertNull(model.uiState.value.periodTotals)
     }
 
+    @Test fun `retry reopens the failed page and keeps the rows already loaded`() = runTest {
+        val repository = FakeOfflineHistory()
+        repository.operations.value = (1..41).map { FakeOfflineHistory.purchase("entry-$it") }
+        var failNextPage = true
+        val store = object : OperationHistoryStore by repository {
+            override fun observeHistory(filter: OperationHistoryFilter, limit: Int) =
+                if (limit > 20 && failNextPage) {
+                    flow { throw IllegalStateException("Failed to read the page") }
+                } else {
+                    repository.observeHistory(filter, limit)
+                }
+        }
+        val model = model(store)
+        runCurrent()
+        model.onEvent(OperationHistoryEvent.LoadNextPage)
+        runCurrent()
+        assertEquals(OperationHistoryError.Unknown, model.uiState.value.error)
+        assertEquals(20, model.uiState.value.operations.size)
+
+        failNextPage = false
+        model.onEvent(OperationHistoryEvent.Retry)
+        assertTrue(model.uiState.value.isLoadingNextPage)
+        assertEquals(20, model.uiState.value.operations.size)
+        runCurrent()
+        assertNull(model.uiState.value.error)
+        assertEquals(40, model.uiState.value.operations.size)
+    }
+
     private fun model(
-        repository: FakeOfflineHistory
+        repository: OperationHistoryStore
     ) = OperationHistoryViewModel(
         repository,
         Clock.fixed(Instant.parse("2026-10-18T05:00:00Z"), ZoneId.of("Asia/Almaty"))

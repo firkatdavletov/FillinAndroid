@@ -7,10 +7,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -46,7 +44,6 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.AnnotatedString
@@ -1532,14 +1529,20 @@ class AppNavigationUiTest {
     @Test fun allTabsNavigateAndSystemBackReturnsThroughDashboard() {
         show(createdBudget = true)
         assertMainTabsAreRoot()
-        for ((tab, title) in listOf("History" to "Операции", "Planned" to "Планы")) {
+        for (tab in listOf("History", "Planned")) {
+            val content = if (tab == "History") {
+                compose.onNodeWithTag("operation_history_screen")
+            } else {
+                compose.onNodeWithTag("main_tab_content")
+            }
             compose.onNodeWithTag("tab_$tab").performClick().assertIsSelected()
             compose.onNodeWithTag("tab_Dashboard").assertIsNotSelected()
-            compose.onNodeWithTag("main_tab_content").assertTextEquals(title)
+            content.assertIsDisplayed()
+            if (tab == "Planned") content.assertTextEquals("Планы")
             compose.onNodeWithText("Firk Money").assertIsDisplayed()
             compose.onNode(hasTestTag("tab_Profile") and hasAnyAncestor(hasTestTag("main_tabs_bar")))
                 .assertIsDisplayed().assertTextEquals("Профиль").performClick().assertIsNotSelected()
-            compose.onNodeWithTag("main_tab_content").assertTextEquals(title)
+            content.assertIsDisplayed()
             compose.onNodeWithTag("tab_$tab").performClick().assertIsSelected()
             compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
             assertMainTabsAreRoot()
@@ -1564,9 +1567,12 @@ class AppNavigationUiTest {
         fab.assertDoesNotExist()
 
         compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
-        compose.onNodeWithTag("main_tab_content").assertTextEquals("Операции")
+        compose.onNodeWithTag("operation_history_screen").assertIsDisplayed()
         compose.onNodeWithTag("tab_History").assertIsSelected()
         fab.assertIsDisplayed()
+        compose.waitUntil(5000) { compose.onAllNodesWithTag("history-create").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("history-create").performClick()
+        compose.onNodeWithTag("main_tab_content").assertTextEquals("Записать")
     }
 
     @Test fun selectedMainTabSurvivesActivityRecreation() {
@@ -1801,7 +1807,7 @@ class AppNavigationUiTest {
         assertEquals(top, compose.onNodeWithTag("dashboard-widget-balance-forecast").getUnclippedBoundsInRoot().top)
     }
 
-    @Test fun historySheetSupportsEveryDismissMethodAndKeepsTheFilter() {
+    @Test fun historyDetailsSupportEveryDismissMethodAndKeepTheFilter() {
         show(createdBudget = true)
         val operation = seedSheetOperation()
         compose.onNodeWithTag("tab_History").performClick()
@@ -1822,7 +1828,23 @@ class AppNavigationUiTest {
         }
     }
 
-    @Test fun sheetSavesLocallyAndShowsSuccessOnHistoryOnEveryInvocation() {
+    @Test fun backFromEditedOperationAsksBeforeReturningToHistory() {
+        show(createdBudget = true)
+        val operation = seedSheetOperation()
+        compose.onNodeWithTag("tab_History").performClick()
+        openSheet(operation)
+        compose.onNodeWithTag("edit_operation_input").performTextReplacement("55.00")
+        closeSoftKeyboard()
+        androidx.test.espresso.Espresso.pressBack()
+        compose.onNodeWithText("Отменить изменения?").assertIsDisplayed()
+        compose.onNodeWithText("Отмена").performClick()
+        compose.onNodeWithTag("edit_operation_input").assertTextEquals("55.00")
+        androidx.test.espresso.Espresso.pressBack()
+        compose.onNodeWithText("Подтвердить").performClick()
+        compose.onNodeWithTag("operation_history_screen").assertIsDisplayed()
+    }
+
+    @Test fun detailsSaveLocallyAndShowSuccessOnHistoryOnEveryInvocation() {
         show(createdBudget = true)
         val operation = seedSheetOperation()
         compose.onNodeWithTag("tab_History").performClick()
@@ -1839,7 +1861,7 @@ class AppNavigationUiTest {
         }
     }
 
-    @Test fun sheetAndHistoryScrollSurviveSavedStateRestoration() {
+    @Test fun detailsAndHistoryScrollSurviveSavedStateRestoration() {
         val restoration = StateRestorationTester(compose)
         show(createdBudget = true, restoration = restoration)
         val operations = (0..23).map { seedSheetOperation("Тестовая операция $it") }
@@ -1847,7 +1869,6 @@ class AppNavigationUiTest {
         compose.onNodeWithTag("tab_History").performClick()
         compose.onNodeWithTag("operation_history_list").performScrollToNode(hasTestTag("operation-${operation.id}"))
         val row = compose.onNodeWithTag("operation-${operation.id}")
-        scrollAboveMainNavigation("operation_history_list", row)
         val top = row.getUnclippedBoundsInRoot().top
         openSheet(operation)
         val route = navigation.backStack.last()
@@ -1860,7 +1881,7 @@ class AppNavigationUiTest {
         assertEquals(top, row.getUnclippedBoundsInRoot().top)
     }
 
-    @Test fun switchingBudgetDismissesAnOpenSheetWithoutOpeningAnEditorInTheNewBudget() {
+    @Test fun switchingBudgetDismissesDetailsWithoutOpeningAnEditorInTheNewBudget() {
         show(createdBudget = true)
         val operation = seedSheetOperation()
         compose.onNodeWithTag("tab_History").performClick()
@@ -1871,11 +1892,11 @@ class AppNavigationUiTest {
             session.createLocal("900.00".toBigDecimal(), session.today)
         }
         compose.waitUntil(5000) { compose.onAllNodesWithTag("operation_details").fetchSemanticsNodes().isEmpty() }
-        assertFalse(navigation.backStack.any { it is AppRoute.OperationDetails })
+        assertEquals(listOf(AppRoute.Main), navigation.backStack)
         compose.onNodeWithText("Изменение расхода").assertDoesNotExist()
     }
 
-    @Test fun sheetSurvivesActivityRecreationAndReturnsItsAction() {
+    @Test fun detailsSurviveActivityRecreationAndReturnTheirAction() {
         show(createdBudget = true)
         val operation = seedSheetOperation()
         compose.onNodeWithTag("tab_History").performClick()
@@ -2031,22 +2052,6 @@ class AppNavigationUiTest {
         }.items.first { it.description == description }
     }
 
-    private fun scrollAboveMainNavigation(
-        scrollTag: String,
-        item: SemanticsNodeInteraction
-    ) {
-        val barTop = compose.onNodeWithTag("tab_AddOperation").getUnclippedBoundsInRoot().top
-        // Compose's scroll helpers use the full viewport, including the area under the bar.
-        val coveredHeight = item.getUnclippedBoundsInRoot().bottom - barTop
-        if (coveredHeight >= 0.dp) {
-            val distance = with(compose.density) { (coveredHeight + 1.dp).toPx() }
-            compose.onNodeWithTag(scrollTag).performSemanticsAction(SemanticsActions.ScrollBy) {
-                it(0f, distance)
-            }
-        }
-        assertTrue(item.getUnclippedBoundsInRoot().bottom <= barTop)
-    }
-
     private fun assertHistoryTypeSelected(
         type: OperationType
     ) {
@@ -2065,7 +2070,8 @@ class AppNavigationUiTest {
         compose.onNodeWithTag("operation-${operation.id}").performClick()
         compose.onNodeWithTag("operation_details").assertIsDisplayed()
         compose.waitUntil(5000) { compose.onAllNodesWithTag("edit_operation_input").fetchSemanticsNodes().isNotEmpty() }
-        assertEquals(2, navigation.backStack.size)
+        assertEquals(listOf(AppRoute.Main), navigation.backStack)
+        compose.onNodeWithTag("main_tabs_bar").assertDoesNotExist()
     }
 
     @Test fun switchingBudgetKeepsProfileScrollPosition() {
