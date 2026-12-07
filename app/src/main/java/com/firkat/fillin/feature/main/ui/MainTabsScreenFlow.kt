@@ -43,7 +43,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,9 +67,7 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import com.firkat.fillin.R
 import com.firkat.fillin.feature.dashboard.ui.FirkMoneyDashboardRoute
-import com.firkat.fillin.feature.operationhistory.ui.OperationHistoryDestination
-import com.firkat.fillin.feature.operationhistory.ui.OperationHistoryScreenFlow
-import com.firkat.fillin.feature.plannedoperations.domain.model.PlannedOperationType
+import com.firkat.fillin.feature.operationhistory.ui.OperationHistoryRoute
 import com.firkat.fillin.feature.sync.ui.BudgetSyncViewModel
 import com.firkat.fillin.fmdesignsystem.FMIcons
 import com.firkat.fillin.fmdesignsystem.FMTheme
@@ -97,23 +94,17 @@ internal enum class MainTab(@param:StringRes val label: Int) : NavKey {
 @Composable
 internal fun MainTabsScreenFlow(
     snackbarHostState: SnackbarHostState,
-    budgetId: String,
     readOnly: Boolean,
-    onOperationLinkSelected: (String) -> Unit,
-    onOpenOperationPlan: (PlannedOperationType, String) -> Unit,
-    onDecideOperationRemainder: (String, String) -> Unit,
+    onOperationClick: (String, String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val backStack = rememberNavBackStack(MainTab.Dashboard)
-    val historyStack = key(budgetId) { rememberNavBackStack(OperationHistoryDestination.List) }
-    val historyStateHolder = key(budgetId) { rememberSaveableStateHolder() }
+    val historyStateHolder = rememberSaveableStateHolder()
     val syncViewModel: BudgetSyncViewModel = koinViewModel()
     val sync by syncViewModel.context.collectAsStateWithLifecycle()
     val canWrite = !readOnly && sync.canWrite
     val isRecording = backStack.last() == MainTab.AddOperation
     val selectedTab = backStack.last { it != MainTab.AddOperation } as MainTab
-    val isOperationDetails = selectedTab == MainTab.History &&
-        historyStack.last() is OperationHistoryDestination.Details
     val onRecordClick = {
         if (canWrite && backStack.last() != MainTab.AddOperation) backStack.add(MainTab.AddOperation)
     }
@@ -135,45 +126,38 @@ internal fun MainTabsScreenFlow(
             modifier = modifier
                 .fillMaxSize()
                 .testTag("main_screen"),
-            topBar = { if (!isOperationDetails) MainTabsTopBar() },
+            topBar = { MainTabsTopBar() },
             bottomBar = {
-                if (!isOperationDetails) {
-                    MainTabsBottomBar(
-                        selectedTab = selectedTab,
-                        showRecordButton = canWrite && !isRecording,
-                        onRecordClick = onRecordClick,
-                        onProfileClick = {},
-                        onTabClick = { tab ->
-                            if (backStack.last() == MainTab.AddOperation) backStack.removeAt(backStack.lastIndex)
-                            if (tab != backStack.last()) {
-                                if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
-                                if (tab != MainTab.Dashboard) backStack.add(tab)
-                            }
+                MainTabsBottomBar(
+                    selectedTab = selectedTab,
+                    showRecordButton = canWrite && !isRecording,
+                    onRecordClick = onRecordClick,
+                    onProfileClick = {},
+                    onTabClick = { tab ->
+                        if (backStack.last() == MainTab.AddOperation) backStack.removeAt(backStack.lastIndex)
+                        if (tab != backStack.last()) {
+                            if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+                            if (tab != MainTab.Dashboard) backStack.add(tab)
                         }
-                    )
-                }
+                    }
+                )
             },
             snackbarHost = { SaldomiSnackbarHost(hostState = snackbarHostState) },
             contentWindowInsets = WindowInsets.safeDrawing
         ) { padding ->
             val layoutDirection = LocalLayoutDirection.current
             val bottomContentPadding = padding.calculateBottomPadding()
-            val contentModifier = if (isOperationDetails) {
-                Modifier.fillMaxSize()
-            } else {
-                Modifier
+            NavDisplay(
+                modifier = Modifier
                     .fillMaxSize()
                     .absolutePadding(
                         left = padding.calculateLeftPadding(layoutDirection),
                         top = padding.calculateTopPadding(),
                         right = padding.calculateRightPadding(layoutDirection)
                     )
-                    .consumeWindowInsets(padding)
-            }
-            NavDisplay(
-                modifier = contentModifier,
+                    .consumeWindowInsets(padding),
                 backStack = backStack,
-                onBack = { if (!isOperationDetails && backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
+                onBack = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
                 transitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
                 popTransitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
                 predictivePopTransitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
@@ -183,15 +167,14 @@ internal fun MainTabsScreenFlow(
                     }
                     entry(MainTab.History) {
                         historyStateHolder.SaveableStateProvider(MainTab.History.name) {
-                            OperationHistoryScreenFlow(
-                                backStack = historyStack,
+                            OperationHistoryRoute(
                                 snackbarHostState = snackbarHostState,
-                                bottomContentPadding = if (isOperationDetails) 0.dp else bottomContentPadding,
-                                canWrite = canWrite,
+                                onOperationClick = onOperationClick,
                                 onCreateOperationClick = onRecordClick,
-                                onLinkSelected = onOperationLinkSelected,
-                                onOpenPlan = onOpenOperationPlan,
-                                onDecideRemainder = onDecideOperationRemainder
+                                bottomBarOverlap = bottomContentPadding,
+                                readOnly = readOnly,
+                                syncViewModel = syncViewModel,
+                                parentHandlesTopInset = true
                             )
                         }
                     }

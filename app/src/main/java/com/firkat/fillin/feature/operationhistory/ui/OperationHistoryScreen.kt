@@ -94,7 +94,8 @@ fun OperationHistoryRoute(
     onBack: () -> Unit = {},
     bottomBarOverlap: Dp = 0.dp,
     readOnly: Boolean = false,
-    syncViewModel: BudgetSyncViewModel = koinViewModel()
+    syncViewModel: BudgetSyncViewModel = koinViewModel(),
+    parentHandlesTopInset: Boolean = false
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val sync by syncViewModel.context.collectAsStateWithLifecycle()
@@ -121,7 +122,8 @@ fun OperationHistoryRoute(
         onCreateOperationClick = onCreateOperationClick,
         canWrite = sync.canWrite && !readOnly,
         bottomBarOverlap = bottomBarOverlap,
-        onBack = onBack
+        onBack = onBack,
+        parentHandlesTopInset = parentHandlesTopInset
     )
 }
 

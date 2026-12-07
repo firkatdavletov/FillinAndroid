@@ -2070,7 +2070,12 @@ class AppNavigationUiTest {
         compose.onNodeWithTag("operation-${operation.id}").performClick()
         compose.onNodeWithTag("operation_details").assertIsDisplayed()
         compose.waitUntil(5000) { compose.onAllNodesWithTag("edit_operation_input").fetchSemanticsNodes().isNotEmpty() }
-        assertEquals(listOf(AppRoute.Main), navigation.backStack)
+        compose.runOnIdle {
+            val details = navigation.backStack.last() as AppRoute.OperationDetails
+            assertEquals(listOf(AppRoute.Main, details), navigation.backStack)
+            assertEquals(operation.id, details.operationId)
+            assertEquals(env.manager.active.value!!.scope.id, details.budgetScopeId)
+        }
         compose.onNodeWithTag("main_tabs_bar").assertDoesNotExist()
     }
 

@@ -510,17 +510,6 @@ class AppNavigationViewModel(
         }
     }
 
-    internal fun openOperationPlanPicker(
-        operationId: String,
-        budgetScopeId: String
-    ) = openMainDestination(AppRoute.OperationPlanPicker(operationId, budgetScopeId))
-
-    internal fun openOperationPaymentRemainder(
-        operationId: String,
-        budgetScopeId: String,
-        targetKey: String
-    ) = openMainDestination(AppRoute.PlanPaymentRemainder(operationId, budgetScopeId, targetKey))
-
     fun openDetailsPlanningRule(
         route: AppRoute.OperationDetails,
         type: PlannedOperationType,

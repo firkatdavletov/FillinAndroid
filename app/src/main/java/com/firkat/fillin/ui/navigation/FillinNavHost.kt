@@ -6,6 +6,7 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SnackbarHostState
@@ -72,7 +73,9 @@ import com.firkat.fillin.feature.operationhistory.ui.bottomsheets.PlanPaymentRem
 import com.firkat.fillin.feature.plannedoperations.ui.PlanningRuleEditorRoute
 import com.firkat.fillin.feature.plannedoperations.ui.bottomsheets.PlannedOperationBottomSheet
 import com.firkat.fillin.feature.profile.ui.ProfileRoute
+import com.firkat.fillin.feature.sync.ui.BudgetSyncViewModel
 import com.firkat.fillin.feature.sync.ui.CloudSyncRoute
+import com.firkat.fillin.fmdesignsystem.FMTheme
 import com.firkat.fillin.ui.component.SnackbarType
 import com.firkat.fillin.ui.component.showSaldomiSnackbar
 import kotlinx.coroutines.launch
@@ -312,18 +315,12 @@ fun FillinNavHost(
             }
             entry<AppRoute.Main> {
                 ActiveBudgetContent(viewModelStoreOwner = mainModels) {
-                    val activeBudget = checkNotNull(runtime)
-                    val scopeId = activeBudget.scope.id
+                    val scopeId = checkNotNull(runtime).scope.id
                     MainTabsScreenFlow(
                         snackbarHostState = snackbar,
-                        budgetId = activeBudget.profile.id,
                         readOnly = readOnly,
-                        onOperationLinkSelected = { operationId ->
-                            navigation.openOperationPlanPicker(operationId, scopeId)
-                        },
-                        onOpenOperationPlan = { type, id -> navigation.openPlanningRuleEditor(type, scopeId, id) },
-                        onDecideOperationRemainder = { operationId, targetKey ->
-                            navigation.openOperationPaymentRemainder(operationId, scopeId, targetKey)
+                        onOperationClick = { operationId, resultKey ->
+                            navigation.openOperationDetails(operationId, resultKey, scopeId)
                         }
                     )
                 }
@@ -423,28 +420,28 @@ fun FillinNavHost(
             }
             entry<AppRoute.OperationDetails> { route ->
                 val resultBus = LocalResultEventBus.current
-                val sheetModels: MainBudgetViewModelStore = viewModel(key = "edit-operation-${route.requestId}")
-                sheetModels.bind(runtime.takeIf { it?.scope?.id == route.budgetScopeId })
-                ActiveBudgetContent(viewModelStoreOwner = sheetModels) {
-                    OperationDetailsRoute(
-                        readOnly = readOnly,
-                        operationId = route.operationId,
-                        onLinkSelected = { navigation.openOperationPlanPicker(route) },
-                        onDecideRemainder = { key ->
-                            navigation.openPaymentRemainder(route, route.operationId, route.budgetScopeId, key)
-                        },
-                        onOpenPlan = { type, id -> navigation.openDetailsPlanningRule(route, type, id) },
-                        onClose = { navigation.dismissOperationDetails(route) },
-                        onResult = { result ->
-                            if (route.budgetScopeId == runtime?.scope?.id &&
-                                navigation.dismissOperationDetails(
-                                    route
-                                )
-                            ) {
-                                resultBus.sendResult(route.resultKey, result)
+                val models: MainBudgetViewModelStore = viewModel(key = "edit-operation-${route.requestId}")
+                models.bind(runtime.takeIf { it?.scope?.id == route.budgetScopeId })
+                ActiveBudgetContent(viewModelStoreOwner = models) {
+                    val syncViewModel: BudgetSyncViewModel = koinViewModel()
+                    val sync by syncViewModel.context.collectAsStateWithLifecycle()
+                    FMTheme(darkTheme = isSystemInDarkTheme()) {
+                        OperationDetailsRoute(
+                            readOnly = readOnly || !sync.canWrite,
+                            operationId = route.operationId,
+                            onLinkSelected = { navigation.openOperationPlanPicker(route) },
+                            onDecideRemainder = { key ->
+                                navigation.openPaymentRemainder(route, route.operationId, route.budgetScopeId, key)
+                            },
+                            onOpenPlan = { type, id -> navigation.openDetailsPlanningRule(route, type, id) },
+                            onClose = { navigation.dismissOperationDetails(route) },
+                            onResult = { result ->
+                                if (route.budgetScopeId == runtime?.scope?.id && navigation.dismissOperationDetails(route)) {
+                                    resultBus.sendResult(route.resultKey, result)
+                                }
                             }
-                        }
-                    )
+                        )
+                    }
                 }
             }
             entry<AppRoute.OperationCreate>(
