@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -101,12 +102,13 @@ internal fun MainPlansScreen(
         val stackAmounts = maxWidth < 340.dp || LocalDensity.current.fontScale >= 1.5f
         val titleSize = (maxWidth.value * 0.048f).coerceIn(36f, 58f).sp
         val gutters = if (wide) 32.dp else 16.dp
+        val listContentPadding = PaddingValues(bottom = 24.dp + bottomBarOverlap)
         Column(
             modifier = Modifier
                 .padding(horizontal = gutters)
                 .widthIn(max = 1080.dp)
                 .fillMaxSize()
-                .padding(top = if (wide) 32.dp else 22.dp, bottom = bottomBarOverlap)
+                .padding(top = if (wide) 32.dp else 22.dp)
         ) {
             Text(
                 text = stringResource(R.string.planning_title),
@@ -148,8 +150,8 @@ internal fun MainPlansScreen(
                         }
                         LazyColumn(
                             state = upcomingListState,
-                            modifier = Modifier.weight(1.45f).testTag("plans-upcoming-list"),
-                            contentPadding = PaddingValues(bottom = 24.dp)
+                            modifier = Modifier.weight(1.45f).fillMaxHeight().testTag("plans-upcoming-list"),
+                            contentPadding = listContentPadding
                         ) {
                             if (!wide) {
                                 item("controls") {
@@ -182,7 +184,7 @@ internal fun MainPlansScreen(
                         modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth()
                             .weight(1f).padding(top = if (wide) 24.dp else 16.dp)
                             .testTag("plans-recurring-list"),
-                        contentPadding = PaddingValues(bottom = 24.dp)
+                        contentPadding = listContentPadding
                     ) {
                         recurringItems(
                             content = state.recurring,

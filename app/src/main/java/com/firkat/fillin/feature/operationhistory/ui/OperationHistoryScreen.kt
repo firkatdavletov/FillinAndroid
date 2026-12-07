@@ -171,7 +171,7 @@ fun OperationHistoryScreen(
                     onRefresh = { onEvent(OperationHistoryEvent.Refresh) },
                     onRetry = { onEvent(OperationHistoryEvent.Retry) },
                     onLoadNextPage = { onEvent(OperationHistoryEvent.LoadNextPage) },
-                    bottomBarOverlap = if (parentHandlesTopInset) 0.dp else bottomBarOverlap,
+                    bottomBarOverlap = bottomBarOverlap,
                     wide = wide,
                     modifier = modifier
                 )
@@ -182,7 +182,6 @@ fun OperationHistoryScreen(
                 .padding(horizontal = if (wide) 32.dp else 16.dp)
                 .widthIn(max = 1080.dp)
                 .fillMaxWidth()
-                .padding(bottom = if (parentHandlesTopInset) bottomBarOverlap else 0.dp)
                 .padding(top = if (wide) 32.dp else 22.dp),
             verticalArrangement = Arrangement.spacedBy(if (wide) 24.dp else 16.dp)
         ) {
@@ -259,6 +258,7 @@ private fun OperationHistoryContent(
         }
     }
 
+    val bottomPadding = Modifier.padding(bottom = bottomBarOverlap)
     Box(modifier.fillMaxWidth()) {
         if (contentVisible) {
             val displayed = if (switching) displayedSnapshot else state
@@ -271,16 +271,15 @@ private fun OperationHistoryContent(
                     modifier = Modifier
                         .graphicsLayer { alpha = opacity.value }
                         .semantics { if (switching) hideFromAccessibility() }
-                        .padding(bottom = if (hasOperations) 0.dp else bottomBarOverlap)
                 ) {
                     when {
-                        displayed.isInitialLoading -> LoadingContent()
+                        displayed.isInitialLoading -> LoadingContent(bottomPadding)
 
-                        displayed.error != null && displayed.operations.isEmpty() -> Box(Modifier.fillMaxWidth()) {
+                        displayed.error != null && displayed.operations.isEmpty() -> Box(bottomPadding.fillMaxWidth()) {
                             ErrorContent(error = displayed.error, onRetry = onRetry, enabled = !switching)
                         }
 
-                        displayed.operations.isEmpty() -> Box(Modifier.fillMaxWidth()) {
+                        displayed.operations.isEmpty() -> Box(bottomPadding.fillMaxWidth()) {
                             OperationHistoryEmptyState(
                                 reason = displayed.emptyReason,
                                 selectedType = displayed.filters.type,
@@ -307,7 +306,7 @@ private fun OperationHistoryContent(
                 }
             }
         } else if (showDelayedLoading && state.resultRequestId != state.requestId) {
-            LoadingContent(Modifier.padding(bottom = bottomBarOverlap))
+            LoadingContent(bottomPadding)
         }
     }
 }

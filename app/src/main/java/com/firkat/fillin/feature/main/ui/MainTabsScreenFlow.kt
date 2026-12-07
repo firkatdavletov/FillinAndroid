@@ -195,7 +195,7 @@ internal fun MainTabsScreenFlow(
                         }
                     }
                     entry(MainTab.Analytics) {
-                        AnalyticsScreen(modifier = Modifier.padding(bottom = bottomContentPadding))
+                        AnalyticsScreen(bottomContentPadding = bottomContentPadding)
                     }
                     entry(MainTab.AddOperation) {
                         Box(

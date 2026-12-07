@@ -21,6 +21,7 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.filter
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -1546,6 +1547,29 @@ class AppNavigationUiTest {
         compose.onNodeWithTag("tab_Planned").performClick()
         compose.onNodeWithTag("tab_Dashboard").performClick()
         assertMainTabsAreRoot()
+    }
+
+    @Test fun mainTabContentExtendsBehindTheBottomBar() {
+        show(createdBudget = true)
+        seedSheetOperation()
+        val bottomBar = compose.onNodeWithTag("main_tabs_bar")
+
+        compose.onNodeWithTag("tab_History").performClick()
+        val history = compose.onNodeWithTag("operation_history_list")
+        compose.waitUntil(5000) { history.isDisplayed() }
+        assertTrue(history.getUnclippedBoundsInRoot().bottom > bottomBar.getUnclippedBoundsInRoot().bottom)
+
+        compose.onNodeWithTag("tab_Planned").performClick()
+        val upcoming = compose.onNodeWithTag("plans-upcoming-list")
+        assertTrue(upcoming.getUnclippedBoundsInRoot().bottom > bottomBar.getUnclippedBoundsInRoot().bottom)
+        compose.onNodeWithText("Регулярные").performClick()
+        val recurring = compose.onNodeWithTag("plans-recurring-list")
+        assertTrue(recurring.getUnclippedBoundsInRoot().bottom > bottomBar.getUnclippedBoundsInRoot().bottom)
+
+        compose.onNodeWithTag("tab_Analytics").performClick()
+        val heading = hasText("Аналитика") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
+        val analytics = compose.onNode(hasScrollAction() and hasAnyDescendant(heading), useUnmergedTree = true)
+        assertTrue(analytics.getUnclippedBoundsInRoot().bottom > bottomBar.getUnclippedBoundsInRoot().bottom)
     }
 
     @Test fun settingsOpensOutsideMainAndBackReturnsToAnalytics() {
