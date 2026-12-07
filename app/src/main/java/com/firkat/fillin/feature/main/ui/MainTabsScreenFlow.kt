@@ -117,13 +117,24 @@ internal fun MainTabsScreenFlow(
     val onRecordClick = {
         if (canWrite && backStack.last() != MainTab.AddOperation) backStack.add(MainTab.AddOperation)
     }
-    LaunchedEffect(readOnly, sync.ready, canWrite, isRecording) {
-        if (isRecording && (readOnly || sync.ready && !canWrite)) backStack.removeAt(backStack.lastIndex)
+    LaunchedEffect(
+        readOnly,
+        sync.ready,
+        canWrite,
+        isRecording
+    ) {
+        if (isRecording && (readOnly || (sync.ready && !canWrite))) {
+            backStack.removeAt(backStack.lastIndex)
+        }
     }
 
-    FMTheme(darkTheme = isSystemInDarkTheme()) {
+    FMTheme(
+        darkTheme = isSystemInDarkTheme()
+    ) {
         Scaffold(
-            modifier = modifier.fillMaxSize().testTag("main_screen"),
+            modifier = modifier
+                .fillMaxSize()
+                .testTag("main_screen"),
             topBar = { if (!isOperationDetails) MainTabsTopBar() },
             bottomBar = {
                 if (!isOperationDetails) {
