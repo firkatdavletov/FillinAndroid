@@ -156,7 +156,8 @@ class BudgetStore(
         }.flowOn(kotlinx.coroutines.Dispatchers.Default)
 
     fun observePlanningRules(
-        includeSettled: Boolean = false
+        includeSettled: Boolean = false,
+        includeInactiveIncomeRules: Boolean = false
     ) = observeContent()
         .filter {
             (it?.sync?.localReady == true || it?.sync?.initialSyncComplete == true) ||
@@ -173,7 +174,7 @@ class BudgetStore(
             ) {
                 throw BudgetLocalFailure("forbidden")
             }
-            project(content).planningRules(includeSettled)
+            project(content).planningRules(includeSettled, includeInactiveIncomeRules)
         }.flowOn(kotlinx.coroutines.Dispatchers.Default)
 
     fun observeHistoryContent(): Flow<LocalHistoryContent?> = observeContent().map { c ->

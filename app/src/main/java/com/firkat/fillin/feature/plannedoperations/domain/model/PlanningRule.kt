@@ -19,7 +19,8 @@ data class PlanningRule(
     val frequency: PlanningFrequency,
     val startsOn: LocalDate,
     val scheduleValue: Int? = null,
-    val isIncomeRule: Boolean = false
+    val isIncomeRule: Boolean = false,
+    val active: Boolean = true
 ) {
     val key: String get() = "${type.name}:$id"
 

@@ -558,8 +558,9 @@ class AppNavigationViewModel(
     fun openPlanningRuleEditor(
         type: PlannedOperationType,
         budgetScopeId: String,
-        ruleId: String?
-    ) = openMainDestination(AppRoute.PlanningRuleEditor(budgetScopeId, type, ruleId))
+        ruleId: String?,
+        asBottomSheet: Boolean = false
+    ) = openMainDestination(AppRoute.PlanningRuleEditor(budgetScopeId, type, ruleId, asBottomSheet = asBottomSheet))
 
     fun openPlannedOperationBottomSheet(
         type: PlannedOperationType,

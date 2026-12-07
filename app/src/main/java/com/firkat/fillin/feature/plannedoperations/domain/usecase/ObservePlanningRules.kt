@@ -4,6 +4,7 @@ import com.firkat.fillin.feature.plannedoperations.domain.repository.PlanningRul
 
 class ObservePlanningRules(private val repository: PlanningRulesRepository) {
     operator fun invoke() = repository.observeRules()
+    fun recurring() = repository.observeRecurringRules()
     fun observeRule(
         id: String
     ) = repository.observeRule(id)

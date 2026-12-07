@@ -18,7 +18,8 @@ sealed interface AppRoute : NavKey {
         val budgetScopeId: String,
         val type: PlannedOperationType = PlannedOperationType.Expense,
         val ruleId: String? = null,
-        val requestId: String = UUID.randomUUID().toString()
+        val requestId: String = UUID.randomUUID().toString(),
+        val asBottomSheet: Boolean = false
     ) : AppRoute
 
     @Serializable data object Main : AppRoute

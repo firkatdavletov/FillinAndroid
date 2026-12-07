@@ -75,6 +75,32 @@ class BudgetProjectionTest {
         assertTrue(catalog.single().isIncomeRule)
     }
 
+    @Test fun `recurring catalog can show inactive income without showing deleted rules`() {
+        val income = SyncPlanRecord(
+            "inactive",
+            categoryId = "income",
+            amount = "200",
+            dueOn = "2026-01-31",
+            status = "SCHEDULED",
+            incomeName = "Salary",
+            incomeFrequency = "MONTHLY",
+            incomeActive = false
+        )
+        val source = content().copy(
+            records = listOf(
+                record("INCOME_RULE", income),
+                record("INCOME_RULE", income.copy(id = "deleted", status = "CANCELLED")),
+                record("INCOME_RULE", income.copy(id = "once", incomeFrequency = "ONCE"))
+            )
+        )
+        val projection = BudgetProjection(source, json, today)
+        assertTrue(projection.planningRules().isEmpty())
+        val displayed = projection.planningRules(includeInactiveIncomeRules = true).single()
+        assertEquals("inactive", displayed.id)
+        assertFalse(displayed.active)
+        assertTrue(projection.plans(filter).items.isEmpty())
+    }
+
     @Test fun `catalog overlays local creates updates and deletes before sync`() {
         val created = BudgetSyncCommand(
             "create", "h", "m", "CREATE_RULE", "new", today.toString(),
@@ -146,7 +172,9 @@ class BudgetProjectionTest {
         val catalog = projection.planningRules().first { it.id == "r" }
         assertEquals("Rent", catalog.name)
         assertEquals(20, catalog.scheduleValue)
-        projection.plans(filter)
+        val upcoming = projection.plans(filter).items.filterIsInstance<PlannedOperation.Expense>()
+        assertTrue(upcoming.isNotEmpty())
+        assertTrue(upcoming.all { it.expense.name == "Rent" })
         assertEquals("100.00", projection.occurrences.getValue("occurrence").amount)
         assertEquals("300", projection.occurrences.values.first { it.ruleId == "r" && it.dueOn == "2026-02-20" }.amount)
         assertEquals(1, projection.occurrences.values.count { it.ruleId == "r" && it.dueOn == "2026-02-20" })

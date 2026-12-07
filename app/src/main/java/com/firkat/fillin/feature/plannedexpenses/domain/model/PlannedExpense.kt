@@ -19,7 +19,8 @@ data class PlannedExpense(
     val createdAt: Instant,
     val modifiedAt: Instant,
     val ruleId: String = id,
-    val ruleVersion: Long = version
+    val ruleVersion: Long = version,
+    val name: String = categoryName
 ) {
     val canBeClosed: Boolean
         get() = status == PlannedExpenseStatus.Scheduled &&

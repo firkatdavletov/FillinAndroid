@@ -278,7 +278,7 @@ fun FillinNavHost(
                 true
             ) {
                 setup.onAction(BudgetSetupAction.Back)
-            } else if ((plannedSheet == null && linkSheet == null) ||
+            } else if ((plannedSheet == null && linkSheet == null && editorRoute?.asBottomSheet != true) ||
                 sheetDismissController.canDismiss()
             ) {
                 navigation.back()
@@ -321,11 +321,16 @@ fun FillinNavHost(
                         readOnly = readOnly,
                         onOperationClick = { operationId, resultKey ->
                             navigation.openOperationDetails(operationId, resultKey, scopeId)
+                        },
+                        onEditPlanningRule = { rule ->
+                            navigation.openPlanningRuleEditor(rule.type, scopeId, rule.id, asBottomSheet = true)
                         }
                     )
                 }
             }
-            entry<AppRoute.PlanningRuleEditor> { route ->
+            entry<AppRoute.PlanningRuleEditor>(metadata = { route ->
+                if (route.asBottomSheet) BottomSheetSceneStrategy.bottomSheet(useFirkMoneyTheme = true) else emptyMap()
+            }) { route ->
                 val editorModels: MainBudgetViewModelStore = viewModel(key = "rule-editor-${route.requestId}")
                 editorModels.bind(runtime.takeIf { it?.scope?.id == route.budgetScopeId })
                 ActiveBudgetContent(viewModelStoreOwner = editorModels) {
@@ -334,6 +339,7 @@ fun FillinNavHost(
                             type = route.type,
                             ruleId = route.ruleId,
                             requestId = route.requestId,
+                            asBottomSheet = route.asBottomSheet,
                             onClose = {
                                 navigation.dismissPlanningRuleEditor(route)
                             }

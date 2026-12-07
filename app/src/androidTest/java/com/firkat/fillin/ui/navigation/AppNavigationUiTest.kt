@@ -2012,6 +2012,45 @@ class AppNavigationUiTest {
         }
     }
 
+    @Test fun mainPlansFiltersUpcomingAndSavesRuleFromBottomSheet() {
+        show(createdBudget = true)
+        val seeded = seedPlannedOperations()
+        val expense = seeded.filterIsInstance<PlannedOperation.Expense>().first()
+        val income = seeded.filterIsInstance<PlannedOperation.Income>().single()
+
+        compose.onNodeWithTag("tab_Planned").performClick().assertIsSelected()
+        compose.onNodeWithTag("main_plans_screen").assertIsDisplayed()
+        compose.onNodeWithText("Предстоящие").assertIsSelected()
+        compose.waitUntil(5000) {
+            compose.onNodeWithTag("plans-occurrence-${expense.key}").isDisplayed()
+        }
+        compose.onNodeWithText("Доходы").performClick().assertIsSelected()
+        compose.onNodeWithTag("plans-occurrence-${expense.key}").assertDoesNotExist()
+        compose.onNodeWithTag("plans-occurrence-${income.key}").assertIsDisplayed()
+
+        compose.onNodeWithText("Регулярные").performClick().assertIsSelected()
+        val ruleKey = "plans-rule-Expense:${expense.expense.ruleId}"
+        compose.onNodeWithText("Ежемесячные").assertIsDisplayed()
+        compose.onNodeWithTag(ruleKey).performClick()
+        val editor = navigation.backStack.last() as AppRoute.PlanningRuleEditor
+        assertTrue(editor.asBottomSheet)
+        assertEquals(expense.expense.ruleId, editor.ruleId)
+        compose.waitUntil(5000) {
+            compose.onAllNodes(hasTestTag("rule-name") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("rule-name").performTextReplacement("Домашний интернет")
+        closeSoftKeyboard()
+        compose.onNodeWithTag("planned-editor-save").assertIsEnabled().performClick()
+        waitForPlannedSheetToClose()
+        compose.onNodeWithText("Регулярные").assertIsSelected()
+        compose.onNodeWithTag(ruleKey).assertTextContains("Домашний интернет")
+
+        compose.onNodeWithText("Предстоящие").performClick()
+        compose.onNodeWithText("Доходы").assertIsSelected()
+        compose.onNodeWithText("Расходы").performClick()
+        compose.onAllNodesWithText("Домашний интернет").onFirst().assertIsDisplayed()
+    }
+
     private fun plannedCategoryName(
         operation: PlannedOperation
     ): String = when (operation) {

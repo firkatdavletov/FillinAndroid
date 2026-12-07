@@ -68,6 +68,8 @@ import androidx.navigation3.ui.NavDisplay
 import com.firkat.fillin.R
 import com.firkat.fillin.feature.dashboard.ui.FirkMoneyDashboardRoute
 import com.firkat.fillin.feature.operationhistory.ui.OperationHistoryRoute
+import com.firkat.fillin.feature.plannedoperations.domain.model.PlanningRule
+import com.firkat.fillin.feature.plannedoperations.ui.MainPlansRoute
 import com.firkat.fillin.feature.sync.ui.BudgetSyncViewModel
 import com.firkat.fillin.fmdesignsystem.FMIcons
 import com.firkat.fillin.fmdesignsystem.FMTheme
@@ -96,10 +98,11 @@ internal fun MainTabsScreenFlow(
     snackbarHostState: SnackbarHostState,
     readOnly: Boolean,
     onOperationClick: (String, String) -> Unit,
+    onEditPlanningRule: (PlanningRule) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val backStack = rememberNavBackStack(MainTab.Dashboard)
-    val historyStateHolder = rememberSaveableStateHolder()
+    val tabStateHolder = rememberSaveableStateHolder()
     val syncViewModel: BudgetSyncViewModel = koinViewModel()
     val sync by syncViewModel.context.collectAsStateWithLifecycle()
     val canWrite = !readOnly && sync.canWrite
@@ -166,7 +169,7 @@ internal fun MainTabsScreenFlow(
                         FirkMoneyDashboardRoute(bottomContentPadding = bottomContentPadding)
                     }
                     entry(MainTab.History) {
-                        historyStateHolder.SaveableStateProvider(MainTab.History.name) {
+                        tabStateHolder.SaveableStateProvider(MainTab.History.name) {
                             OperationHistoryRoute(
                                 snackbarHostState = snackbarHostState,
                                 onOperationClick = onOperationClick,
@@ -178,22 +181,29 @@ internal fun MainTabsScreenFlow(
                             )
                         }
                     }
-                    listOf(MainTab.Planned, MainTab.AddOperation).forEach { tab ->
-                        entry(tab) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(bottom = bottomContentPadding)
-                                    .padding(16.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = stringResource(tab.label),
-                                    modifier = Modifier.testTag("main_tab_content"),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    textAlign = TextAlign.Center
-                                )
-                            }
+                    entry(MainTab.Planned) {
+                        tabStateHolder.SaveableStateProvider(MainTab.Planned.name) {
+                            MainPlansRoute(
+                                canWrite = canWrite,
+                                onEditRule = onEditPlanningRule,
+                                bottomBarOverlap = bottomContentPadding
+                            )
+                        }
+                    }
+                    entry(MainTab.AddOperation) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(bottom = bottomContentPadding)
+                                .padding(16.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = stringResource(MainTab.AddOperation.label),
+                                modifier = Modifier.testTag("main_tab_content"),
+                                style = MaterialTheme.typography.titleMedium,
+                                textAlign = TextAlign.Center
+                            )
                         }
                     }
                 }

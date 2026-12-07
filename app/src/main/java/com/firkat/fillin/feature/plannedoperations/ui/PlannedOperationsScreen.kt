@@ -312,7 +312,7 @@ private fun PlanningRule.scheduleLabel(
     }
 }
 
-private val PlannedOperationsException.messageResource: Int get() =
+internal val PlannedOperationsException.messageResource: Int get() =
     when (this) {
         PlannedOperationsException.MissingApiToken -> R.string.planned_operations_error_token
         PlannedOperationsException.Unauthorized -> R.string.planned_operations_error_unauthorized

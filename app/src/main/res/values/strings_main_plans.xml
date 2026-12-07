@@ -1,0 +1,26 @@
+<resources>
+    <string name="plans_upcoming">Предстоящие</string>
+    <string name="plans_recurring">Регулярные</string>
+    <string name="plans_date_range">%1$s — %2$s</string>
+    <string name="plans_overdue">Просрочено</string>
+    <string name="plans_scheduled">Запланировано</string>
+    <string name="plans_expense_due">Предстоит</string>
+    <string name="plans_income_due">Ожидается</string>
+    <string name="plans_partially_completed">Частично выполнено</string>
+    <string name="plans_remaining">Осталось</string>
+    <string name="plans_expense_progress">Оплачено %1$s из %2$s</string>
+    <string name="plans_income_progress">Получено %1$s из %2$s</string>
+    <string name="plans_empty_upcoming">Планов на этот период нет</string>
+    <string name="plans_empty_upcoming_hint">Здесь появятся запланированные платежи и поступления.</string>
+    <string name="plans_empty_expenses">Нет запланированных расходов</string>
+    <string name="plans_empty_incomes">Нет запланированных доходов</string>
+    <string name="plans_empty_filtered_hint">Выберите «Все», чтобы увидеть остальные планы.</string>
+    <string name="plans_empty_recurring">Пока нет регулярных планов</string>
+    <string name="plans_empty_recurring_hint">Здесь появятся повторяющиеся платежи и поступления, например аренда и зарплата.</string>
+    <string name="plans_loading">Загрузка…</string>
+    <string name="plans_weekly_schedule">Еженедельно · %1$s</string>
+    <string name="plans_biweekly_schedule">Раз в две недели · с %1$s</string>
+    <string name="plans_monthly_schedule">Ежемесячно, %1$d-го числа</string>
+    <string name="plans_inactive_schedule">%1$s · Не учитывается в прогнозе</string>
+    <string name="plans_rule_close">Закрыть</string>
+</resources>

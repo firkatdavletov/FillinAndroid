@@ -2,11 +2,12 @@ package com.firkat.fillin.feature.plannedoperations.ui
 
 import android.content.res.Configuration.UI_MODE_NIGHT_YES
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -16,7 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -24,12 +25,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -37,21 +40,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.firkat.fillin.R
+import com.firkat.fillin.feature.budgetprofile.ui.LocalBudgetCurrency
 import com.firkat.fillin.feature.operationhistory.domain.model.OperationType
 import com.firkat.fillin.feature.plannedoperations.domain.model.PlannedOperationType
 import com.firkat.fillin.feature.plannedoperations.domain.model.PlanningFrequency
 import com.firkat.fillin.feature.plannedoperations.ui.bottomsheets.PlanningRuleEditorBottomSheetHost
 import com.firkat.fillin.feature.sync.ui.BudgetSyncViewModel
+import com.firkat.fillin.fmdesignsystem.FMTheme
 import com.firkat.fillin.ui.component.OperationTypeTabs
-import com.firkat.fillin.ui.component.PrimaryButton
 import com.firkat.fillin.ui.component.SaldomiButton
 import com.firkat.fillin.ui.component.SaldomiTextButton
 import com.firkat.fillin.ui.component.SaldomiTextField
+import com.firkat.fillin.ui.navigation.LocalBottomSheetDismissController
 import com.firkat.fillin.ui.theme.FillinTheme
 import java.time.format.DateTimeFormatter
 import org.koin.compose.viewmodel.koinViewModel
@@ -63,6 +70,7 @@ internal fun PlanningRuleEditorRoute(
     ruleId: String?,
     requestId: String,
     onClose: () -> Unit,
+    asBottomSheet: Boolean = false,
     model: PlanningRuleEditorViewModel =
         koinViewModel(key = "rule-editor-$requestId", parameters = { parametersOf(type, ruleId) }),
     sync: BudgetSyncViewModel = koinViewModel()
@@ -70,10 +78,21 @@ internal fun PlanningRuleEditorRoute(
     val state by model.state.collectAsStateWithLifecycle()
     val context by sync.context.collectAsStateWithLifecycle()
     LaunchedEffect(state.closed) { if (state.closed) onClose() }
+    if (asBottomSheet) {
+        val dismissController = LocalBottomSheetDismissController.current
+        DisposableEffect(dismissController, model) {
+            val canDismiss = { model.state.value.let { !it.saving && !it.dirty && it.window == null } }
+            dismissController.canDismiss = canDismiss
+            onDispose {
+                if (dismissController.canDismiss === canDismiss) dismissController.canDismiss = { true }
+            }
+        }
+    }
     BackHandler { model.back() }
     PlanningRuleEditorScreen(
         state, context.canWrite, ruleId != null, model::change, model::type, model::window, model::category,
-        model::back, model::close, model::save, model::delete, model::categories, model::load
+        model::back, model::close, model::save, model::delete, model::categories, model::load,
+        asBottomSheet = asBottomSheet
     )
 }
 
@@ -93,43 +112,93 @@ internal fun PlanningRuleEditorScreen(
     onDelete: () -> Unit,
     onRetryCategories: () -> Unit,
     onRetry: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    asBottomSheet: Boolean = false
 ) {
     val enabled = canWrite && !state.saving && !state.loading
     val draft = state.draft
-    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    val locale = if (asBottomSheet) plansLocale else androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    val noInsets = WindowInsets(0, 0, 0, 0)
+    val background = if (asBottomSheet) {
+        MaterialTheme.colorScheme.surfaceContainerLow
+    } else {
+        MaterialTheme.colorScheme.background
+    }
+    val fieldLabelStyle = if (asBottomSheet) {
+        FMTheme.typography.description.copy(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    } else {
+        MaterialTheme.typography.titleMedium
+    }
+    val pickerColors = if (asBottomSheet) {
+        CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.background)
+    } else {
+        CardDefaults.outlinedCardColors()
+    }
     Scaffold(
         modifier = modifier
-            .fillMaxSize()
+            .then(
+                if (asBottomSheet) {
+                    Modifier.fillMaxWidth().heightIn(max = 720.dp).fillMaxHeight(0.9f)
+                } else {
+                    Modifier.fillMaxSize()
+                }
+            )
             .testTag("planning-rule-editor"),
+        containerColor = background,
+        contentWindowInsets = if (asBottomSheet) noInsets else ScaffoldDefaults.contentWindowInsets,
         topBar = {
             TopAppBar(
                 title = {
                     Text(
-                        stringResource(
+                        text = stringResource(
                             if (isEditing) {
                                 R.string.rule_edit_title
                             } else {
                                 R.string.rule_create_title
                             }
-                        )
+                        ),
+                        style = if (asBottomSheet) {
+                            FMTheme.typography.displayTitle.copy(
+                                fontSize = 24.sp,
+                                lineHeight = 29.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        } else {
+                            MaterialTheme.typography.titleLarge
+                        }
                     )
                 },
                 navigationIcon = {
-                    IconButton(
-                        onClick = onBack,
-                        modifier = Modifier
-                            .testTag("planned-editor-close"),
-                        enabled = !state.saving
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_arrow_back),
-                            contentDescription = stringResource(R.string.navigation_back)
-                        )
+                    if (!asBottomSheet) {
+                        IconButton(
+                            onClick = onBack,
+                            modifier = Modifier.testTag("planned-editor-close"),
+                            enabled = !state.saving
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_arrow_back),
+                                contentDescription = stringResource(R.string.navigation_back)
+                            )
+                        }
                     }
                 },
+                actions = {
+                    if (asBottomSheet) {
+                        IconButton(
+                            onClick = onBack,
+                            modifier = Modifier.testTag("planned-editor-close"),
+                            enabled = !state.saving
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_close),
+                                contentDescription = stringResource(R.string.plans_rule_close)
+                            )
+                        }
+                    }
+                },
+                windowInsets = if (asBottomSheet) noInsets else TopAppBarDefaults.windowInsets,
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
+                    containerColor = background,
                     titleContentColor = MaterialTheme.colorScheme.onBackground
                 )
             )
@@ -146,8 +215,8 @@ internal fun PlanningRuleEditorScreen(
                 modifier = Modifier
                     .weight(1f)
                     .verticalScroll(rememberScrollState())
-                    .padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .padding(if (asBottomSheet) 16.dp else 24.dp),
+                verticalArrangement = Arrangement.spacedBy(if (asBottomSheet) 10.dp else 16.dp)
             ) {
                 if (!isEditing) {
                     OperationTypeTabs(
@@ -174,7 +243,7 @@ internal fun PlanningRuleEditorScreen(
                                 R.string.planned_operations_income
                             }
                         ),
-                        style = MaterialTheme.typography.headlineSmall
+                        style = if (asBottomSheet) FMTheme.typography.button else MaterialTheme.typography.headlineSmall
                     )
                 }
                 if (state.loading) CircularProgressIndicator()
@@ -184,6 +253,7 @@ internal fun PlanningRuleEditorScreen(
                         onChange { it.copy(name = value) }
                     },
                     placeholder = stringResource(R.string.rule_name),
+                    label = stringResource(R.string.rule_name).takeIf { asBottomSheet },
                     enabled = enabled,
                     isError =
                         draft.name.length > 160,
@@ -198,14 +268,15 @@ internal fun PlanningRuleEditorScreen(
                 ) {
                     Text(
                         text = stringResource(R.string.rule_category),
-                        style = MaterialTheme.typography.titleMedium
+                        style = fieldLabelStyle
                     )
                     OutlinedCard(
                         modifier = Modifier.fillMaxWidth(),
                         onClick = {
                             onWindow(RuleWindow.Category)
                         },
-                        enabled = enabled
+                        enabled = enabled,
+                        colors = pickerColors
                     ) {
                         Row(
                             Modifier.fillMaxWidth().padding(16.dp),
@@ -222,15 +293,14 @@ internal fun PlanningRuleEditorScreen(
                         }
                     }
                 }
+                val amountLabel = stringResource(R.string.rule_amount, LocalBudgetCurrency.current.symbol)
                 SaldomiTextField(
                     draft.amount,
                     { value ->
                         onChange { it.copy(amount = value) }
                     },
-                    placeholder = stringResource(
-                        R.string.rule_amount,
-                        com.firkat.fillin.feature.budgetprofile.ui.LocalBudgetCurrency.current.symbol
-                    ),
+                    placeholder = amountLabel,
+                    label = amountLabel.takeIf { asBottomSheet },
                     enabled = enabled,
                     isError =
                         draft.amount.isNotEmpty() && state.amount == null,
@@ -243,12 +313,13 @@ internal fun PlanningRuleEditorScreen(
                 ) {
                     Text(
                         text = stringResource(R.string.rule_frequency),
-                        style = MaterialTheme.typography.titleMedium
+                        style = fieldLabelStyle
                     )
                     OutlinedCard(
                         modifier = Modifier.fillMaxWidth(),
                         onClick = { onWindow(RuleWindow.Frequency) },
-                        enabled = enabled
+                        enabled = enabled,
+                        colors = pickerColors
                     ) {
                         Row(
                             Modifier.fillMaxWidth().padding(16.dp),
@@ -266,14 +337,13 @@ internal fun PlanningRuleEditorScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         stringResource(R.string.rule_date),
-                        style = MaterialTheme.typography.titleMedium
+                        style = fieldLabelStyle
                     )
                     OutlinedCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(
-                                onClick = { onWindow(RuleWindow.Date) }
-                            )
+                        onClick = { onWindow(RuleWindow.Date) },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = enabled,
+                        colors = pickerColors
                     ) {
                         Text(
                             draft.date.format(DateTimeFormatter.ofPattern("d MMMM yyyy", locale)),
@@ -318,9 +388,9 @@ internal fun PlanningRuleEditorScreen(
                 SaldomiButton(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 56.dp)
+                        .heightIn(min = if (asBottomSheet) 48.dp else 56.dp)
                         .testTag("planned-editor-save"),
-                    large = true,
+                    large = !asBottomSheet,
                     onClick = onSave,
                     enabled = canWrite && state.canSave
                 ) {

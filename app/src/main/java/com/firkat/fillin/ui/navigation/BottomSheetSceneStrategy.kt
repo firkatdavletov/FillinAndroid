@@ -1,5 +1,7 @@
 package com.firkat.fillin.ui.navigation
 
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetState
@@ -19,6 +21,8 @@ import androidx.navigation3.scene.OverlayScene
 import androidx.navigation3.scene.Scene
 import androidx.navigation3.scene.SceneStrategy
 import androidx.navigation3.scene.SceneStrategyScope
+import com.firkat.fillin.fmdesignsystem.FMBottomSheet
+import com.firkat.fillin.fmdesignsystem.FMTheme
 import com.firkat.fillin.ui.component.SaldomiBottomSheet
 
 /** The guard reads feature state directly, including between recompositions. */
@@ -49,16 +53,22 @@ internal class BottomSheetSceneStrategy<T : Any>(
             previousEntries = entries.dropLast(1),
             properties = properties,
             onBack = onBack,
-            dismissController = dismissController
+            dismissController = dismissController,
+            useFirkMoneyTheme = entry.metadata[FirkMoneyThemeKey] == true
         )
     }
 
     companion object {
         private object BottomSheetKey : NavMetadataKey<ModalBottomSheetProperties>
+        private object FirkMoneyThemeKey : NavMetadataKey<Boolean>
 
         fun bottomSheet(
-            properties: ModalBottomSheetProperties = ModalBottomSheetProperties()
-        ) = metadata { put(BottomSheetKey, properties) }
+            properties: ModalBottomSheetProperties = ModalBottomSheetProperties(),
+            useFirkMoneyTheme: Boolean = false
+        ) = metadata {
+            put(BottomSheetKey, properties)
+            put(FirkMoneyThemeKey, useFirkMoneyTheme)
+        }
     }
 }
 
@@ -68,7 +78,8 @@ internal class BottomSheetScene<T : Any>(
     override val previousEntries: List<NavEntry<T>>,
     private val properties: ModalBottomSheetProperties,
     private val onBack: () -> Unit,
-    private val dismissController: BottomSheetDismissController = BottomSheetDismissController()
+    private val dismissController: BottomSheetDismissController = BottomSheetDismissController(),
+    private val useFirkMoneyTheme: Boolean = false
 ) : OverlayScene<T> {
     override val key: Any = entry.contentKey
     override val entries = listOf(entry)
@@ -87,15 +98,28 @@ internal class BottomSheetScene<T : Any>(
         sheetState = state
         // A dialog window would otherwise resume the entry independently of its parent scene.
         val lifecycleOwner = rememberLifecycleOwner()
-        SaldomiBottomSheet(onDismissRequest = {
+        val onDismiss = {
             if (dismissController.canDismiss()) onBack()
-        }, sheetState = state, properties = properties) {
+        }
+        val sheetContent: @Composable ColumnScope.() -> Unit = {
             CompositionLocalProvider(
                 LocalLifecycleOwner provides lifecycleOwner,
                 LocalBottomSheetDismissController provides dismissController
             ) {
                 entry.Content()
             }
+        }
+        if (useFirkMoneyTheme) {
+            FMTheme(darkTheme = isSystemInDarkTheme()) {
+                FMBottomSheet(onDismiss, state, properties, content = sheetContent)
+            }
+        } else {
+            SaldomiBottomSheet(
+                onDismissRequest = onDismiss,
+                sheetState = state,
+                properties = properties,
+                content = sheetContent
+            )
         }
     }
 
@@ -110,7 +134,10 @@ internal class BottomSheetScene<T : Any>(
     ): Boolean = other is BottomSheetScene<*> &&
         entry == other.entry &&
         previousEntries == other.previousEntries &&
-        properties == other.properties
+        properties == other.properties &&
+        useFirkMoneyTheme == other.useFirkMoneyTheme
 
-    override fun hashCode(): Int = 31 * (31 * entry.hashCode() + previousEntries.hashCode()) + properties.hashCode()
+    override fun hashCode(): Int =
+        31 * (31 * (31 * entry.hashCode() + previousEntries.hashCode()) + properties.hashCode()) +
+            useFirkMoneyTheme.hashCode()
 }

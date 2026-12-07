@@ -449,7 +449,8 @@ internal class BudgetProjection(
                         instant(o.createdAt),
                         instant(o.modifiedAt),
                         requireNotNull(o.ruleId),
-                        rule.version ?: 0
+                        rule.version ?: 0,
+                        name = rule.ruleName.orEmpty().ifBlank { categories[o.categoryId]?.name.orEmpty() }
                     )
                 )
             }
@@ -902,7 +903,8 @@ internal class BudgetProjection(
     }
 
     fun planningRules(
-        includeSettled: Boolean = false
+        includeSettled: Boolean = false,
+        includeInactiveIncomeRules: Boolean = false
     ): List<PlanningRule> {
         // Apply the same overlay as payment projections, without selecting a payment period.
         applyPlanCommands(today)
@@ -941,7 +943,8 @@ internal class BudgetProjection(
             r: SyncPlanRecord,
             rule: Boolean
         ) {
-            if (r.incomeActive == false || !includeSettled && r.status != "SCHEDULED") return
+            val active = r.incomeActive != false
+            if ((!includeSettled || !active) && r.status != "SCHEDULED") return
             val frequency = when (r.incomeFrequency ?: "ONCE") {
                 "ONCE" -> PlanningFrequency.Once
                 "WEEKLY" -> PlanningFrequency.Weekly
@@ -949,6 +952,7 @@ internal class BudgetProjection(
                 "MONTHLY" -> PlanningFrequency.Monthly
                 else -> return
             }
+            if (!active && !(includeInactiveIncomeRules && rule && frequency != PlanningFrequency.Once)) return
             if (!includeSettled && frequency == PlanningFrequency.Once) {
                 val item = if (rule) incomes.values.firstOrNull { it.ruleId == r.id } ?: r else r
                 if (item.status != "SCHEDULED" ||
@@ -963,7 +967,7 @@ internal class BudgetProjection(
                 requireNotNull(r.categoryId), category?.name.orEmpty(), category?.iconCode.orEmpty(),
                 r.incomeName?.takeIf { it.isNotBlank() } ?: category?.name.orEmpty(),
                 requireNotNull(r.amount).toBigDecimal(), currency = currency, frequency = frequency,
-                startsOn = LocalDate.parse(r.dueOn), isIncomeRule = rule
+                startsOn = LocalDate.parse(r.dueOn), isIncomeRule = rule, active = active
             )
         }
         incomeRules.values.forEach { addIncome(it, true) }

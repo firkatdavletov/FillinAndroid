@@ -70,6 +70,7 @@ import com.firkat.fillin.feature.plannedoperations.domain.repository.PlannedOper
 import com.firkat.fillin.feature.plannedoperations.domain.repository.PlanningRulesRepository
 import com.firkat.fillin.feature.plannedoperations.domain.usecase.GetPlannedOperations
 import com.firkat.fillin.feature.plannedoperations.domain.usecase.ObservePlanningRules
+import com.firkat.fillin.feature.plannedoperations.ui.MainPlansViewModel
 import com.firkat.fillin.feature.plannedoperations.ui.PlannedOperationsViewModel
 import com.firkat.fillin.feature.sync.data.BudgetCurrencyOverride
 import com.firkat.fillin.feature.sync.data.CloudBudgetApi
@@ -376,6 +377,7 @@ val budgetModule =
                     .PlanningRuleEditorViewModel(get(), get(), get(), get(), type, ruleId)
             }
             viewModel { PlannedOperationsViewModel(observeRules = get(), savedStateHandle = get()) }
+            viewModel { MainPlansViewModel(getPlans = get(), observeRules = get(), savedStateHandle = get()) }
             scoped<CategoriesRepository> {
                 OfflineCategoriesRepository(get())
             }

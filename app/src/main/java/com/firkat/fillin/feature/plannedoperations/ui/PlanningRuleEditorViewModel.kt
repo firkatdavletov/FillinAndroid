@@ -103,7 +103,8 @@ internal class PlanningRuleEditorViewModel(
                             it.categoryId,
                             it.amount.toPlainString(),
                             it.frequency,
-                            it.nextDate(it.startsOn)
+                            it.nextDate(it.startsOn),
+                            active = it.active
                         )
                     }
                         ?: mutable.value.draft
