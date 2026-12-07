@@ -24,6 +24,8 @@ sealed interface AppRoute : NavKey {
 
     @Serializable data object Main : AppRoute
 
+    @Serializable data object Settings : AppRoute
+
     @Serializable data object OperationCreate : AppRoute
 
     @Serializable data class Auth(val confirmationEmail: String? = null) : AppRoute

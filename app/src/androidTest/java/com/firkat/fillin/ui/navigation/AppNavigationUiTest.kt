@@ -1529,20 +1529,16 @@ class AppNavigationUiTest {
     @Test fun allTabsNavigateAndSystemBackReturnsThroughDashboard() {
         show(createdBudget = true)
         assertMainTabsAreRoot()
-        for (tab in listOf("History", "Planned")) {
-            val content = if (tab == "History") {
-                compose.onNodeWithTag("operation_history_screen")
-            } else {
-                compose.onNodeWithTag("main_tab_content")
-            }
+        val tabs = mapOf(
+            "History" to hasTestTag("operation_history_screen"),
+            "Planned" to hasTestTag("main_plans_screen"),
+            "Analytics" to (hasText("Аналитика") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+        )
+        for ((tab, content) in tabs) {
             compose.onNodeWithTag("tab_$tab").performClick().assertIsSelected()
             compose.onNodeWithTag("tab_Dashboard").assertIsNotSelected()
-            content.assertIsDisplayed()
-            if (tab == "Planned") content.assertTextEquals("Планы")
+            compose.onNode(content).assertIsDisplayed()
             compose.onNodeWithText("Firk Money").assertIsDisplayed()
-            compose.onNode(hasTestTag("tab_Profile") and hasAnyAncestor(hasTestTag("main_tabs_bar")))
-                .assertIsDisplayed().assertTextEquals("Профиль").performClick().assertIsNotSelected()
-            content.assertIsDisplayed()
             compose.onNodeWithTag("tab_$tab").performClick().assertIsSelected()
             compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
             assertMainTabsAreRoot()
@@ -1550,6 +1546,22 @@ class AppNavigationUiTest {
         compose.onNodeWithTag("tab_Planned").performClick()
         compose.onNodeWithTag("tab_Dashboard").performClick()
         assertMainTabsAreRoot()
+    }
+
+    @Test fun settingsOpensOutsideMainAndBackReturnsToAnalytics() {
+        show(createdBudget = true)
+        val analytics = compose.onNodeWithTag("tab_Analytics")
+        analytics.assertTextEquals("Аналитика").performClick()
+        compose.onNodeWithContentDescription("Настройки").performClick()
+        compose.onNodeWithText("Настройки").assertIsDisplayed()
+        compose.onNodeWithTag("main_tabs_bar").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(listOf(AppRoute.Main, AppRoute.Settings), navigation.backStack) }
+
+        compose.onNodeWithContentDescription("Назад").performClick()
+        analytics.assertIsSelected()
+        compose.onNodeWithContentDescription("Настройки").performClick()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        analytics.assertIsSelected()
     }
 
     @Test fun recordFabOpensPlaceholderAboveTheSelectedTab() {
@@ -1578,13 +1590,12 @@ class AppNavigationUiTest {
     @Test fun selectedMainTabSurvivesActivityRecreation() {
         show(createdBudget = true)
         compose.onNodeWithTag("tab_History").performClick()
-        compose.onNodeWithTag("tab_Planned").performClick()
+        compose.onNodeWithTag("tab_Analytics").performClick()
 
         compose.activityRule.scenario.recreate()
         compose.setContent(hostContent)
 
-        compose.onNodeWithTag("tab_Planned").assertIsSelected()
-        compose.onNodeWithTag("main_tab_content").assertTextEquals("Планы")
+        compose.onNodeWithTag("tab_Analytics").assertIsSelected()
         compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
         assertMainTabsAreRoot()
     }

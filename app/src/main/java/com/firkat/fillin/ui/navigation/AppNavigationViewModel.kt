@@ -107,6 +107,7 @@ class AppNavigationViewModel(
                             it !is AppRoute.OperationDetails &&
                             it != AppRoute.Categories &&
                             it != AppRoute.Profile &&
+                            it != AppRoute.Settings &&
                             it != AppRoute.Main &&
                             it !is AppRoute.CreateFirstAccount &&
                             !it.isBudgetSetup() &&
@@ -353,6 +354,7 @@ class AppNavigationViewModel(
                         route in listOf(
                             AppRoute.Main,
                             AppRoute.Profile,
+                            AppRoute.Settings,
                             AppRoute.OperationCreate,
                             AppRoute.Categories,
                             AppRoute.FamilyAccess,
@@ -452,6 +454,8 @@ class AppNavigationViewModel(
     ) = openMainDestination(AppRoute.OperationDetails(operationId, resultKey, budgetScopeId))
 
     fun openProfile() = openMainDestination(AppRoute.Profile)
+
+    fun openSettings() = openMainDestination(AppRoute.Settings)
 
     fun openBudgetEdit(
         budgetId: String
@@ -583,7 +587,8 @@ class AppNavigationViewModel(
             route !is AppRoute.DailyLimitDetails &&
             route !is AppRoute.OperationDetails &&
             route != AppRoute.Categories &&
-            route != AppRoute.Profile
+            route != AppRoute.Profile &&
+            route != AppRoute.Settings
         ) {
             return
         }

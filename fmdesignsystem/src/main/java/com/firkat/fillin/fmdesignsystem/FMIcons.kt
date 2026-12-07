@@ -10,6 +10,7 @@ object FMIcons {
     val Wallet: Painter @Composable get() = painterResource(R.drawable.fm_ic_wallet)
     val Operations: Painter @Composable get() = painterResource(R.drawable.fm_ic_operations)
     val Plans: Painter @Composable get() = painterResource(R.drawable.fm_ic_plans)
+    val Analytics: Painter @Composable get() = painterResource(R.drawable.fm_ic_analytics)
     val Forecast: Painter @Composable get() = painterResource(R.drawable.fm_ic_forecast)
     val History: Painter @Composable get() = painterResource(R.drawable.fm_ic_history)
     val Add: Painter @Composable get() = painterResource(R.drawable.fm_ic_add)

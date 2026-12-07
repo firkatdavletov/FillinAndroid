@@ -73,6 +73,7 @@ import com.firkat.fillin.feature.operationhistory.ui.bottomsheets.PlanPaymentRem
 import com.firkat.fillin.feature.plannedoperations.ui.PlanningRuleEditorRoute
 import com.firkat.fillin.feature.plannedoperations.ui.bottomsheets.PlannedOperationBottomSheet
 import com.firkat.fillin.feature.profile.ui.ProfileRoute
+import com.firkat.fillin.feature.settings.ui.SettingsScreen
 import com.firkat.fillin.feature.sync.ui.BudgetSyncViewModel
 import com.firkat.fillin.feature.sync.ui.CloudSyncRoute
 import com.firkat.fillin.fmdesignsystem.FMTheme
@@ -319,6 +320,7 @@ fun FillinNavHost(
                     MainTabsScreenFlow(
                         snackbarHostState = snackbar,
                         readOnly = readOnly,
+                        onSettingsClick = navigation::openSettings,
                         onOperationClick = { operationId, resultKey ->
                             navigation.openOperationDetails(operationId, resultKey, scopeId)
                         },
@@ -326,6 +328,11 @@ fun FillinNavHost(
                             navigation.openPlanningRuleEditor(rule.type, scopeId, rule.id, asBottomSheet = true)
                         }
                     )
+                }
+            }
+            entry<AppRoute.Settings> {
+                FMTheme(darkTheme = isSystemInDarkTheme()) {
+                    SettingsScreen(onBack = navigation::back)
                 }
             }
             entry<AppRoute.PlanningRuleEditor>(metadata = { route ->

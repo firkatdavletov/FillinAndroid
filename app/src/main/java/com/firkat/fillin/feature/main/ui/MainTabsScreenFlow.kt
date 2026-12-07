@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
@@ -66,6 +67,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import com.firkat.fillin.R
+import com.firkat.fillin.feature.analytics.ui.AnalyticsScreen
 import com.firkat.fillin.feature.dashboard.ui.FirkMoneyDashboardRoute
 import com.firkat.fillin.feature.operationhistory.ui.OperationHistoryRoute
 import com.firkat.fillin.feature.plannedoperations.domain.model.PlanningRule
@@ -83,12 +85,14 @@ internal enum class MainTab(@param:StringRes val label: Int) : NavKey {
     Dashboard(R.string.navigation_dashboard),
     History(R.string.navigation_history),
     Planned(R.string.navigation_planned),
+    Analytics(R.string.navigation_analytics),
     AddOperation(R.string.notice);
 
     val icon @Composable get() = when (this) {
         Dashboard -> FMIcons.Home
         History -> FMIcons.Operations
         Planned -> FMIcons.Plans
+        Analytics -> FMIcons.Analytics
         AddOperation -> FMIcons.Add
     }
 }
@@ -97,6 +101,7 @@ internal enum class MainTab(@param:StringRes val label: Int) : NavKey {
 internal fun MainTabsScreenFlow(
     snackbarHostState: SnackbarHostState,
     readOnly: Boolean,
+    onSettingsClick: () -> Unit,
     onOperationClick: (String, String) -> Unit,
     onEditPlanningRule: (PlanningRule) -> Unit,
     modifier: Modifier = Modifier
@@ -129,13 +134,12 @@ internal fun MainTabsScreenFlow(
             modifier = modifier
                 .fillMaxSize()
                 .testTag("main_screen"),
-            topBar = { MainTabsTopBar() },
+            topBar = { MainTabsTopBar(onSettingsClick = onSettingsClick) },
             bottomBar = {
                 MainTabsBottomBar(
                     selectedTab = selectedTab,
                     showRecordButton = canWrite && !isRecording,
                     onRecordClick = onRecordClick,
-                    onProfileClick = {},
                     onTabClick = { tab ->
                         if (backStack.last() == MainTab.AddOperation) backStack.removeAt(backStack.lastIndex)
                         if (tab != backStack.last()) {
@@ -190,6 +194,9 @@ internal fun MainTabsScreenFlow(
                             )
                         }
                     }
+                    entry(MainTab.Analytics) {
+                        AnalyticsScreen(modifier = Modifier.padding(bottom = bottomContentPadding))
+                    }
                     entry(MainTab.AddOperation) {
                         Box(
                             modifier = Modifier
@@ -214,6 +221,7 @@ internal fun MainTabsScreenFlow(
 
 @Composable
 private fun MainTabsTopBar(
+    onSettingsClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
@@ -242,6 +250,14 @@ private fun MainTabsTopBar(
                     letterSpacing = (-0.06).em
                 )
             )
+            IconButton(onClick = onSettingsClick) {
+                Icon(
+                    painter = FMIcons.Settings,
+                    contentDescription = stringResource(R.string.navigation_settings),
+                    modifier = Modifier.size(21.dp),
+                    tint = colors.onSurfaceVariant
+                )
+            }
         }
         HorizontalDivider(
             modifier = Modifier.widthIn(max = 1080.dp).fillMaxWidth().padding(horizontal = 16.dp),
@@ -255,7 +271,6 @@ private fun MainTabsBottomBar(
     selectedTab: MainTab,
     showRecordButton: Boolean,
     onTabClick: (MainTab) -> Unit,
-    onProfileClick: () -> Unit,
     onRecordClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -314,13 +329,6 @@ private fun MainTabsBottomBar(
                             modifier = Modifier.weight(1f).testTag("tab_${tab.name}")
                         )
                     }
-                    MainTabsBarItem(
-                        label = stringResource(R.string.navigation_profile),
-                        icon = FMIcons.Profile,
-                        selected = false,
-                        onClick = onProfileClick,
-                        modifier = Modifier.weight(1f).testTag("tab_Profile")
-                    )
                 }
             }
         }
@@ -375,6 +383,7 @@ private fun MainTabsBarItem(
 private fun MainTabsTopBarPreview() {
     FMTheme(darkTheme = isSystemInDarkTheme()) {
         MainTabsTopBar(
+            onSettingsClick = {},
             modifier = Modifier.background(MaterialTheme.colorScheme.surface)
         )
     }
@@ -403,6 +412,13 @@ private fun PlansTabPreview() {
     MainTabsBottomBarPreview(MainTab.Planned)
 }
 
+@Preview(name = "Analytics", widthDp = 411)
+@Preview(name = "Analytics dark", widthDp = 411, uiMode = UI_MODE_NIGHT_YES)
+@Composable
+private fun AnalyticsTabPreview() {
+    MainTabsBottomBarPreview(MainTab.Analytics)
+}
+
 @Preview(name = "Record", widthDp = 411)
 @Preview(name = "Record dark", widthDp = 411, uiMode = UI_MODE_NIGHT_YES)
 @Composable
@@ -420,7 +436,6 @@ private fun MainTabsBottomBarPreview(
             selectedTab = selectedTab,
             showRecordButton = showRecordButton,
             onTabClick = {},
-            onProfileClick = {},
             onRecordClick = {},
             modifier = Modifier.background(MaterialTheme.colorScheme.surface)
         )

@@ -6,6 +6,8 @@
     <string name="navigation_dashboard">Главная</string>
     <string name="navigation_history">Операции</string>
     <string name="navigation_planned">Планы</string>
+    <string name="navigation_analytics">Аналитика</string>
+    <string name="navigation_settings">Настройки</string>
     <string name="navigation_planned_incomes">Доходы</string>
     <string name="navigation_categories">Категории</string>
     <string name="navigation_back">Назад</string>
