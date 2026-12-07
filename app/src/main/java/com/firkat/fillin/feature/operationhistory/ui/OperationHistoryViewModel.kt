@@ -59,7 +59,8 @@ class OperationHistoryViewModel(
                                 isInitialLoading = false,
                                 isLoadingNextPage = false,
                                 error = null,
-                                resultRequestId = requested.id
+                                resultRequestId = requested.id,
+                                emptyReason = page.emptyReason
                             )
                         }
                     }
@@ -172,7 +173,8 @@ class OperationHistoryViewModel(
                 periodTotals = if (changedPeriod) null else it.periodTotals,
                 error = null,
                 requestId = request.id,
-                resultRequestId = null
+                resultRequestId = null,
+                emptyReason = null
             )
         }
         query.value = request

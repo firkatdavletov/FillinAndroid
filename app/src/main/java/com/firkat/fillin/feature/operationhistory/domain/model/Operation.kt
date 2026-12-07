@@ -39,9 +39,16 @@ enum class OperationStatus {
     Unknown
 }
 
+enum class OperationHistoryEmptyReason {
+    NoHistory,
+    NoOperationsInPeriod,
+    FilteredOut
+}
+
 data class OperationPage(
     val items: List<Operation>,
     val nextCursor: Long?,
     val totals: OperationPeriodTotals = OperationPeriodTotals(),
-    val isComplete: Boolean = true
+    val isComplete: Boolean = true,
+    val emptyReason: OperationHistoryEmptyReason? = null
 )

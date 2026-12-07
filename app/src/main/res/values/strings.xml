@@ -63,7 +63,15 @@
     <string name="operation_history_apply">Применить</string>
     <string name="operation_history_close">Закрыть</string>
     <string name="operation_history_categories_error">Не удалось загрузить категории</string>
-    <string name="operation_history_empty">Нет операций по выбранным фильтрам</string>
+    <string name="operation_history_empty">Пока нет операций</string>
+    <string name="operation_history_empty_create_hint">Запишите первый расход или доход.</string>
+    <string name="operation_history_empty_read_only_hint">Здесь появятся расходы и доходы.</string>
+    <string name="operation_history_empty_period">За этот период нет операций</string>
+    <string name="operation_history_empty_period_hint">Выберите другой период в календаре.</string>
+    <string name="operation_history_empty_income">За этот период нет доходов</string>
+    <string name="operation_history_empty_expense">За этот период нет расходов</string>
+    <string name="operation_history_empty_filtered">Нет операций по выбранным фильтрам</string>
+    <string name="operation_history_empty_filtered_hint">Сбросьте фильтр, чтобы увидеть остальные операции.</string>
     <string name="operation_history_retry">Повторить</string>
     <string name="operation_history_no_description">Без описания</string>
     <string name="operation_history_edit_action">Изменить</string>

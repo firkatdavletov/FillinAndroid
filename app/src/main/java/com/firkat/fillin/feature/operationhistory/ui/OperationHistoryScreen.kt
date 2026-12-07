@@ -73,7 +73,6 @@ import com.firkat.fillin.fmdesignsystem.FMTheme
 import com.firkat.fillin.ui.component.RefreshableContent
 import com.firkat.fillin.ui.component.showSaldomiSnackbar
 import com.firkat.fillin.ui.format.formatMoney
-import com.firkat.fillin.ui.theme.FillinTheme
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -282,7 +281,9 @@ private fun OperationHistoryContent(
                         }
 
                         displayed.operations.isEmpty() -> Box(Modifier.fillMaxWidth()) {
-                            EmptyContent(
+                            OperationHistoryEmptyState(
+                                reason = displayed.emptyReason,
+                                selectedType = displayed.filters.type,
                                 onCreateOperationClick = onCreateOperationClick,
                                 canWrite = canWrite,
                                 enabled = !switching
@@ -476,71 +477,6 @@ private fun LoadingContent(
         contentAlignment = Alignment.Center
     ) {
         CircularProgressIndicator(Modifier.testTag("history-list-loading"))
-    }
-}
-
-@Composable
-private fun EmptyContent(
-    onCreateOperationClick: () -> Unit,
-    canWrite: Boolean,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true
-) {
-    Column(
-        modifier = modifier.historyGroupCell(MaterialTheme.colorScheme.surfaceContainerLow, topBorder = true)
-            .heightIn(min = 140.dp).padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            text = stringResource(R.string.operation_history_empty),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-        if (canWrite) {
-            FMPrimaryButton(
-                text = stringResource(R.string.notice),
-                onClick = onCreateOperationClick,
-                enabled = enabled,
-                modifier = Modifier.testTag("history-create")
-            )
-        }
-    }
-}
-
-@Preview(showBackground = true, widthDp = 360, heightDp = 640)
-@Preview(showBackground = true, widthDp = 360, heightDp = 640, uiMode = UI_MODE_NIGHT_YES)
-@Composable
-private fun EmptyHistoryPreview() {
-    FillinTheme(dynamicColor = false) { EmptyContent(onCreateOperationClick = {}, canWrite = true) }
-}
-
-@Preview(showBackground = true, widthDp = 320, heightDp = 480, fontScale = 2f)
-@Composable
-private fun EmptyHistoryLargeFontPreview() {
-    FillinTheme(dynamicColor = false) { EmptyContent(onCreateOperationClick = {}, canWrite = true) }
-}
-
-@Preview(showBackground = true, widthDp = 840, heightDp = 900)
-@Composable
-private fun EmptyHistoryWidePreview() {
-    FillinTheme(dynamicColor = false) { EmptyContent(onCreateOperationClick = {}, canWrite = true) }
-}
-
-@Preview(showBackground = true, widthDp = 360, heightDp = 640)
-@Preview(showBackground = true, widthDp = 360, heightDp = 640, uiMode = UI_MODE_NIGHT_YES)
-@Composable
-private fun ReadOnlyEmptyHistoryPreview() {
-    FillinTheme(dynamicColor = false) { EmptyContent(onCreateOperationClick = {}, canWrite = false) }
-}
-
-@Preview(showBackground = true, widthDp = 360, heightDp = 640)
-@Preview(showBackground = true, widthDp = 360, heightDp = 640, uiMode = UI_MODE_NIGHT_YES)
-@Composable
-private fun DisabledEmptyHistoryPreview() {
-    FillinTheme(dynamicColor = false) {
-        EmptyContent(onCreateOperationClick = {}, canWrite = true, enabled = false)
     }
 }
 

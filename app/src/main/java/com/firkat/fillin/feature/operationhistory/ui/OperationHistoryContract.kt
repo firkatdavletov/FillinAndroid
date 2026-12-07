@@ -1,6 +1,7 @@
 package com.firkat.fillin.feature.operationhistory.ui
 
 import com.firkat.fillin.feature.operationhistory.domain.model.Operation
+import com.firkat.fillin.feature.operationhistory.domain.model.OperationHistoryEmptyReason
 import com.firkat.fillin.feature.operationhistory.domain.model.OperationHistoryFilter
 import com.firkat.fillin.feature.operationhistory.domain.model.OperationPeriodTotals
 import com.firkat.fillin.feature.operationhistory.domain.model.OperationType
@@ -21,7 +22,8 @@ data class OperationHistoryUiState(
     val error: OperationHistoryError? = null,
     val offline: OfflineHistoryContext = OfflineHistoryContext(),
     val requestId: Long = 0,
-    val resultRequestId: Long? = null
+    val resultRequestId: Long? = null,
+    val emptyReason: OperationHistoryEmptyReason? = null
 )
 
 enum class OperationHistoryError {

@@ -29,6 +29,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.firkat.fillin.R
 import com.firkat.fillin.feature.operationhistory.domain.model.Operation
+import com.firkat.fillin.feature.operationhistory.domain.model.OperationHistoryEmptyReason
 import com.firkat.fillin.feature.operationhistory.domain.model.OperationHistoryFilter
 import com.firkat.fillin.feature.operationhistory.domain.model.OperationPeriodTotals
 import com.firkat.fillin.feature.operationhistory.domain.model.OperationStatus
@@ -110,7 +111,13 @@ class OperationHistoryScreenTest {
     @Test
     fun defaultFiltersStayVisibleWithAnEmptyHistory() {
         val events = mutableListOf<OperationHistoryEvent>()
-        show(OperationHistoryUiState(filters = FILTER, periodTotals = TOTALS), events)
+        val totals = OperationPeriodTotals()
+        var creates = 0
+        show(
+            OperationHistoryUiState(filters = FILTER, periodTotals = totals),
+            events,
+            onCreateOperationClick = { creates++ }
+        )
         composeRule.onNodeWithText("История операций").assertIsDisplayed()
         composeRule.onNodeWithTag("history-type-EXPENSE").assertIsDisplayed().assertIsNotSelected()
         composeRule.onNodeWithTag("history-type-INCOME").assertIsDisplayed().assertIsNotSelected()
@@ -118,21 +125,24 @@ class OperationHistoryScreenTest {
         composeRule.onNodeWithTag("history-category-filter").assertDoesNotExist()
         composeRule.onNodeWithTag("history-type-reset").assertDoesNotExist()
         composeRule.onNodeWithTag("history-total-EXPENSE", useUnmergedTree = true)
-            .assertTextEquals(formatMoney(TOTALS.expenses, "KZT"))
+            .assertTextEquals(formatMoney(totals.expenses, "KZT"))
         composeRule.onNodeWithTag("history-total-INCOME", useUnmergedTree = true)
-            .assertTextEquals(formatMoney(TOTALS.incomes, "KZT"))
+            .assertTextEquals(formatMoney(totals.incomes, "KZT"))
         composeRule.onNodeWithText("Октябрь").assertIsDisplayed()
         composeRule.onNodeWithTag("date-period-dropdown", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag("date-period-reset").assertDoesNotExist()
         val periodBounds = composeRule.onNodeWithTag("history-period-filter").fetchSemanticsNode().boundsInRoot
         val typeBounds = composeRule.onNodeWithTag("history-type-EXPENSE").fetchSemanticsNode().boundsInRoot
         assertTrue(periodBounds.bottom <= typeBounds.top)
-        composeRule.onNodeWithText("Нет операций по выбранным фильтрам").assertIsDisplayed()
+        composeRule.onNodeWithText("Пока нет операций").assertIsDisplayed()
+        composeRule.onNodeWithText("Запишите первый расход или доход.").assertIsDisplayed()
+        composeRule.onNodeWithTag("history-create").assertTextEquals("Записать").performClick()
         screenshot("history-default.png")
 
         composeRule.onNodeWithTag("history-type-INCOME").performClick()
         composeRule.onNodeWithTag("history-period-filter").performClick()
         composeRule.runOnIdle {
+            assertEquals(1, creates)
             assertEquals(
                 listOf(
                     OperationHistoryEvent.TypeSelected(OperationType.Income),
@@ -141,6 +151,15 @@ class OperationHistoryScreenTest {
                 events
             )
         }
+    }
+
+    @Test
+    fun readOnlyEmptyHistoryShowsItsHintWithoutTheCreateAction() {
+        show(OperationHistoryUiState(filters = FILTER), mutableListOf(), canWrite = false)
+
+        composeRule.onNodeWithText("Пока нет операций").assertIsDisplayed()
+        composeRule.onNodeWithText("Здесь появятся расходы и доходы.").assertIsDisplayed()
+        composeRule.onNodeWithTag("history-create").assertDoesNotExist()
     }
 
     @Test
@@ -349,10 +368,16 @@ class OperationHistoryScreenTest {
         composeRule.onNodeWithTag("history-list-loading").assertDoesNotExist()
         composeRule.mainClock.advanceTimeBy(120)
         composeRule.onNodeWithTag("history-list-loading").assertIsDisplayed()
-        setState(transitionState(1, OperationType.Expense, emptyList()))
+        setState(
+            transitionState(1, OperationType.Expense, emptyList()).copy(
+                periodTotals = OperationPeriodTotals(incomes = TOTALS.incomes),
+                emptyReason = OperationHistoryEmptyReason.FilteredOut
+            )
+        )
         composeRule.mainClock.advanceTimeBy(250)
         composeRule.onNodeWithTag("history-list-loading").assertDoesNotExist()
-        composeRule.onNodeWithText("Нет операций по выбранным фильтрам").assertIsDisplayed()
+        composeRule.onNodeWithText("За этот период нет расходов").assertIsDisplayed()
+        composeRule.onNodeWithText("Сбросьте фильтр, чтобы увидеть остальные операции.").assertIsDisplayed()
     }
 
     @Test fun rapidTypeChangesIgnoreOlderResultAndShowLatestError() {
@@ -427,8 +452,9 @@ class OperationHistoryScreenTest {
     private fun show(
         state: OperationHistoryUiState,
         events: MutableList<OperationHistoryEvent>,
-        onOperationClick: (String) -> Unit = {
-        }
+        onOperationClick: (String) -> Unit = {},
+        onCreateOperationClick: () -> Unit = {},
+        canWrite: Boolean = true
     ) {
         var currentState by mutableStateOf(state)
         composeRule.setContent {
@@ -436,6 +462,8 @@ class OperationHistoryScreenTest {
                 OperationHistoryScreen(
                     state = currentState,
                     onOperationClick = onOperationClick,
+                    onCreateOperationClick = onCreateOperationClick,
+                    canWrite = canWrite,
                     onEvent = { event ->
                         events += event
                         if (event is OperationHistoryEvent.TypeSelected) {

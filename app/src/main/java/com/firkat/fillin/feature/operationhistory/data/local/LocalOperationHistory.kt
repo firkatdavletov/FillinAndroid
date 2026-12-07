@@ -1,6 +1,7 @@
 package com.firkat.fillin.feature.operationhistory.data.local
 
 import com.firkat.fillin.feature.operationhistory.domain.model.Operation
+import com.firkat.fillin.feature.operationhistory.domain.model.OperationHistoryEmptyReason
 import com.firkat.fillin.feature.operationhistory.domain.model.OperationHistoryFilter
 import com.firkat.fillin.feature.operationhistory.domain.model.OperationPage
 import com.firkat.fillin.feature.operationhistory.domain.model.OperationPeriodTotals
@@ -19,8 +20,9 @@ internal fun localHistory(
 ): OperationPage {
     require(limit > 0)
     val categories = content?.categories.orEmpty().associateBy { it.id }
+    val history = content?.operations.orEmpty()
     val period =
-        content?.operations.orEmpty().filter {
+        history.filter {
             it.occurredOn >= filter.dateFrom.toString() &&
                 it.occurredOn <= filter.dateTo.toString()
         }
@@ -33,11 +35,11 @@ internal fun localHistory(
             "INCOME" -> incomes += it.accountingAmount.toBigDecimal()
         }
     }
+    val periodRows = period.filter { it.type != "EXPENSE_REFUND" }
     val rows =
-        period
+        periodRows
             .filter {
-                it.type != "EXPENSE_REFUND" &&
-                    (filter.type == null || it.type == filter.type.apiValue) &&
+                (filter.type == null || it.type == filter.type.apiValue) &&
                     (filter.categoryId == null || it.categoryId == filter.categoryId)
             }.sortedWith(
                 compareByDescending<LocalOperation> { it.occurredOn }
@@ -45,17 +47,18 @@ internal fun localHistory(
                     .thenByDescending { it.sequence }
                     .thenByDescending { it.id }
             )
+    val emptyReason = when {
+        rows.isNotEmpty() -> null
+        periodRows.isNotEmpty() -> OperationHistoryEmptyReason.FilteredOut
+        history.any { it.type != "EXPENSE_REFUND" } -> OperationHistoryEmptyReason.NoOperationsInPeriod
+        else -> OperationHistoryEmptyReason.NoHistory
+    }
     return OperationPage(
-        rows.take(limit).map { operationToDomain(it, content, categories) },
-        if (rows.size >
-            limit
-        ) {
-            limit.toLong()
-        } else {
-            null
-        },
-        OperationPeriodTotals(expenses, incomes, content?.sync?.currency ?: "KZT"),
-        content?.sync?.let { it.localReady || it.initialSyncComplete } == true
+        items = rows.take(limit).map { operationToDomain(it, content, categories) },
+        nextCursor = limit.toLong().takeIf { rows.size > limit },
+        totals = OperationPeriodTotals(expenses, incomes, content?.sync?.currency ?: "KZT"),
+        isComplete = content?.sync?.let { it.localReady || it.initialSyncComplete } == true,
+        emptyReason = emptyReason
     )
 }
 

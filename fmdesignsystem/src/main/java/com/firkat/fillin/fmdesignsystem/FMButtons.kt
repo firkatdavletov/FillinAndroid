@@ -47,6 +47,7 @@ fun FMPrimaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     isLoading: Boolean = false,
+    compact: Boolean = false,
     trailingIcon: (@Composable () -> Unit)? = null
 ) {
     FMButton(
@@ -56,6 +57,7 @@ fun FMPrimaryButton(
         modifier,
         enabled,
         isLoading = isLoading,
+        compact = compact,
         trailingIcon = trailingIcon
     )
 }
@@ -111,6 +113,7 @@ internal fun FMButton(
     isLoading: Boolean = false,
     leadingIcon: (@Composable () -> Unit)? = null,
     selected: Boolean = false,
+    compact: Boolean = false,
     trailingIcon: (@Composable () -> Unit)? = null
 ) {
     val pressed by interactionSource.collectIsPressedAsState()
@@ -141,7 +144,7 @@ internal fun FMButton(
     )
     val buttonModifier = modifier
         .width(IntrinsicSize.Max)
-        .heightIn(min = dimensions.actionMinHeight)
+        .heightIn(min = if (compact) 44.dp else dimensions.actionMinHeight)
         .semantics {
             if (isLoading) {
                 contentDescription = text
@@ -164,7 +167,7 @@ internal fun FMButton(
         }
     val padding = PaddingValues(
         horizontal = if (leadingIcon == null) dimensions.spaceMedium else dimensions.spaceSmall,
-        vertical = 12.dp
+        vertical = if (compact) dimensions.spaceSmall else 12.dp
     )
     val content: @Composable () -> Unit = {
         if (isLoading) {

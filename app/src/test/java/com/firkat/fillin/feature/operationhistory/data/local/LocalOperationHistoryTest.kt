@@ -1,5 +1,6 @@
 package com.firkat.fillin.feature.operationhistory.data.local
 
+import com.firkat.fillin.feature.operationhistory.domain.model.OperationHistoryEmptyReason
 import com.firkat.fillin.feature.operationhistory.domain.model.OperationHistoryFilter
 import com.firkat.fillin.feature.operationhistory.domain.model.OperationType
 import java.math.BigDecimal
@@ -11,6 +12,32 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class LocalOperationHistoryTest {
+    @Test
+    fun `empty reason follows visible rows independently of totals`() {
+        val expense = row("expense", "EXPENSE", "10.00")
+        val hiddenRefund = row("refund", "EXPENSE_REFUND", "10.00").copy(refundOf = expense.id)
+        val incomeFilter = FILTER.copy(type = OperationType.Income)
+        val historyWithRefund = content(listOf(expense, hiddenRefund))
+
+        assertEquals(
+            OperationHistoryEmptyReason.NoHistory,
+            localHistory(content(emptyList()), incomeFilter, 20).emptyReason
+        )
+        assertEquals(
+            OperationHistoryEmptyReason.NoOperationsInPeriod,
+            localHistory(
+                content(listOf(expense.copy(occurredOn = "2026-09-30"), hiddenRefund)),
+                incomeFilter,
+                20
+            ).emptyReason
+        )
+        assertEquals(
+            OperationHistoryEmptyReason.FilteredOut,
+            localHistory(historyWithRefund, incomeFilter, 20).emptyReason
+        )
+        assertNull(localHistory(historyWithRefund, FILTER, 20).emptyReason)
+    }
+
     @Test
     fun `totals include refunds by refund date and pending operations but exclude rejected and voided`() {
         val content =
