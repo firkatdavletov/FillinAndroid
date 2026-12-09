@@ -22,6 +22,11 @@ object FMIcons {
     val Categories: Painter @Composable get() = painterResource(R.drawable.fm_ic_categories)
     val Profile: Painter @Composable get() = painterResource(R.drawable.fm_ic_profile)
     val Settings: Painter @Composable get() = painterResource(R.drawable.fm_ic_settings)
+    val ChevronRight: Painter @Composable get() = painterResource(R.drawable.fm_ic_chevron_right)
+    val Repeat: Painter @Composable get() = painterResource(R.drawable.fm_ic_repeat)
+    val DailyLimit: Painter @Composable get() = painterResource(R.drawable.fm_ic_daily_limit)
+    val Transfer: Painter @Composable get() = painterResource(R.drawable.fm_ic_transfer)
+    val Info: Painter @Composable get() = painterResource(R.drawable.fm_ic_info)
     val Error: Painter @Composable get() = painterResource(R.drawable.fm_ic_error)
     val Success: Painter @Composable get() = painterResource(R.drawable.fm_ic_success)
 }

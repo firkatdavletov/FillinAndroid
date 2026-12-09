@@ -35,6 +35,7 @@ import com.firkat.fillin.feature.operationhistory.data.sync.OperationWorkerFacto
 import com.firkat.fillin.feature.operationhistory.data.sync.WorkManagerOperationSyncScheduler
 import com.firkat.fillin.feature.profile.di.profileModule
 import com.firkat.fillin.feature.profile.domain.DeletionStore
+import com.firkat.fillin.feature.settings.di.settingsModule
 import com.firkat.fillin.feature.sync.data.BudgetSyncApi
 import com.firkat.fillin.feature.sync.data.CloudBudgetApi
 import com.firkat.fillin.feature.sync.data.LocalOnlyCloudApi
@@ -66,7 +67,8 @@ val appModule =
             budgetTransferModule,
             createFirstAccountModule,
             launchModule,
-            profileModule
+            profileModule,
+            settingsModule
         )
         viewModel {
             AppNavigationViewModel(

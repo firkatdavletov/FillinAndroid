@@ -73,7 +73,7 @@ import com.firkat.fillin.feature.operationhistory.ui.bottomsheets.PlanPaymentRem
 import com.firkat.fillin.feature.plannedoperations.ui.PlanningRuleEditorRoute
 import com.firkat.fillin.feature.plannedoperations.ui.bottomsheets.PlannedOperationBottomSheet
 import com.firkat.fillin.feature.profile.ui.ProfileRoute
-import com.firkat.fillin.feature.settings.ui.SettingsScreen
+import com.firkat.fillin.feature.settings.ui.SettingsRoute
 import com.firkat.fillin.feature.sync.ui.BudgetSyncViewModel
 import com.firkat.fillin.feature.sync.ui.CloudSyncRoute
 import com.firkat.fillin.fmdesignsystem.FMTheme
@@ -333,7 +333,7 @@ fun FillinNavHost(
             }
             entry<AppRoute.Settings> {
                 FMTheme(darkTheme = isSystemInDarkTheme()) {
-                    SettingsScreen(onBack = navigation::back)
+                    SettingsRoute(onBack = navigation::back)
                 }
             }
             entry<AppRoute.PlanningRuleEditor>(metadata = { route ->

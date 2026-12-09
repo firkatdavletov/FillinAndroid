@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_personal_profile">Личный профиль</string>
+    <string name="settings_current_budget">Текущий бюджет</string>
+    <string name="settings_recurring_operations">Регулярные операции</string>
+    <string name="settings_daily_limit">Расчёт ежедневного лимита</string>
+    <string name="settings_sharing">Совместный доступ</string>
+    <string name="settings_data">Данные</string>
+    <string name="settings_import_export">Импорт и экспорт</string>
+    <string name="settings_app">Приложение</string>
+</resources>

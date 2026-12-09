@@ -101,6 +101,7 @@ import com.firkat.fillin.feature.plannedoperations.domain.model.PlannedOperation
 import com.firkat.fillin.feature.plannedoperations.domain.model.PlannedOperationType
 import com.firkat.fillin.feature.plannedoperations.domain.model.PlannedOperationsFilter
 import com.firkat.fillin.feature.plannedoperations.domain.repository.PlannedOperationsRepository
+import com.firkat.fillin.feature.settings.di.settingsModule
 import com.firkat.fillin.feature.sync.data.CloudBudgetSession
 import com.firkat.fillin.feature.sync.data.SyncBudgetSettings
 import com.firkat.fillin.ui.format.formatMoney
@@ -421,6 +422,7 @@ class AppNavigationUiTest {
         env.koin.loadModules(
             listOf(
                 createFirstAccountModule,
+                settingsModule,
                 module {
                     single<AppAccess> { access }
                     single<LocalBudgetCreator> {
@@ -1574,6 +1576,15 @@ class AppNavigationUiTest {
 
     @Test fun settingsOpensOutsideMainAndBackReturnsToAnalytics() {
         show(createdBudget = true)
+        compose.onNodeWithContentDescription("Настройки").performClick()
+        compose.onNodeWithText("Личный профиль").assertIsDisplayed()
+        compose.onNodeWithText("Текущий бюджет").assertIsDisplayed()
+        compose.onNodeWithText("Мой бюджет").assertIsDisplayed()
+        compose.onNodeWithText("Данные").assertExists()
+        compose.onNodeWithText("Приложение").assertExists()
+        compose.onNodeWithContentDescription("Назад").performClick()
+        compose.onNodeWithTag("tab_Dashboard").assertIsSelected()
+
         val analytics = compose.onNodeWithTag("tab_Analytics")
         analytics.assertTextEquals("Аналитика").performClick()
         compose.onNodeWithContentDescription("Настройки").performClick()
