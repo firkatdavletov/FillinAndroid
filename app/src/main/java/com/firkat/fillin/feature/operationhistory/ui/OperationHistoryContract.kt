@@ -40,6 +40,8 @@ enum class OperationHistoryError {
 }
 
 sealed interface OperationHistoryEvent {
+    data object Resume : OperationHistoryEvent
+
     data class TypeSelected(val type: OperationType?) : OperationHistoryEvent
 
     data object PeriodFilterOpened : OperationHistoryEvent

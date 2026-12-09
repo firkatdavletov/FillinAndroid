@@ -46,6 +46,75 @@ class OperationHistoryFiltersTest {
         assertEquals(0, repository.syncRequests)
     }
 
+    @Test fun `resuming after midnight includes new operations and preserves the selected type`() = runTest {
+        val day = LocalDate.of(2026, 10, 18)
+        val nextDay = day.plusDays(1)
+        val clock = TestClock(day.atStartOfDay(ALMATY).toInstant())
+        val repository = FakeOfflineHistory()
+        val model = OperationHistoryViewModel(repository, clock)
+        model.onEvent(OperationHistoryEvent.TypeSelected(OperationType.Income))
+        runCurrent()
+        val initialSubscriptionCount = repository.subscriptions.size
+
+        model.onEvent(OperationHistoryEvent.Resume)
+        runCurrent()
+        assertEquals(initialSubscriptionCount, repository.subscriptions.size)
+
+        clock.now = nextDay.atStartOfDay(ALMATY).toInstant()
+        model.onEvent(OperationHistoryEvent.Resume)
+        runCurrent()
+        repository.operations.value += FakeOfflineHistory.purchase("new-income", OperationType.Income)
+            .copy(occurredOn = nextDay)
+        runCurrent()
+
+        val expectedFilter = OperationHistoryFilter.currentMonth(nextDay).copy(type = OperationType.Income)
+        assertEquals(expectedFilter, model.uiState.value.filters)
+        assertEquals(expectedFilter, repository.subscriptions.last().first)
+        assertEquals(listOf("new-income"), model.uiState.value.operations.map { it.id })
+        assertEquals(0, repository.syncRequests)
+    }
+
+    @Test fun `resuming on the first day of a month moves both date bounds`() = runTest {
+        val firstDay = LocalDate.of(2026, 11, 1)
+        val midnight = firstDay.atStartOfDay(ALMATY).toInstant()
+        val clock = TestClock(midnight.minusSeconds(1))
+        val repository = FakeOfflineHistory()
+        val model = OperationHistoryViewModel(repository, clock)
+        runCurrent()
+        assertEquals(LocalDate.of(2026, 10, 31), model.uiState.value.filters.dateTo)
+
+        clock.now = midnight
+        model.onEvent(OperationHistoryEvent.Resume)
+        runCurrent()
+
+        assertEquals(OperationHistoryFilter(dateFrom = firstDay, dateTo = firstDay), model.uiState.value.filters)
+        assertTrue(model.uiState.value.operations.isEmpty())
+    }
+
+    @Test fun `resuming keeps a custom period until it is reset`() = runTest {
+        val day = LocalDate.of(2026, 10, 18)
+        val nextDay = day.plusDays(1)
+        val clock = TestClock(day.atStartOfDay(ALMATY).toInstant())
+        val repository = FakeOfflineHistory()
+        val model = OperationHistoryViewModel(repository, clock)
+        model.onEvent(OperationHistoryEvent.PeriodSelected(day.minusDays(1), day))
+        runCurrent()
+        val customFilter = model.uiState.value.filters
+        val initialSubscriptionCount = repository.subscriptions.size
+
+        clock.now = nextDay.atStartOfDay(ALMATY).toInstant()
+        model.onEvent(OperationHistoryEvent.Resume)
+        runCurrent()
+        assertEquals(customFilter, model.uiState.value.filters)
+        assertTrue(model.uiState.value.isCustomPeriod)
+        assertEquals(initialSubscriptionCount, repository.subscriptions.size)
+
+        model.onEvent(OperationHistoryEvent.PeriodFilterReset)
+        runCurrent()
+        assertEquals(OperationHistoryFilter.currentMonth(nextDay), model.uiState.value.filters)
+        assertFalse(model.uiState.value.isCustomPeriod)
+    }
+
     @Test fun `period reset preserves type and same dates avoid a duplicate subscription`() = runTest {
         val repository = FakeOfflineHistory()
         val model = model(repository)
@@ -182,6 +251,18 @@ class OperationHistoryFiltersTest {
         repository: FakeOfflineHistory
     ) = OperationHistoryViewModel(
         repository,
-        Clock.fixed(Instant.parse("2026-10-18T05:00:00Z"), ZoneId.of("Asia/Almaty"))
+        Clock.fixed(Instant.parse("2026-10-18T05:00:00Z"), ALMATY)
     )
+
+    private class TestClock(var now: Instant) : Clock() {
+        override fun instant() = now
+        override fun getZone() = ALMATY
+        override fun withZone(
+            zone: ZoneId
+        ): Clock = fixed(now, zone)
+    }
+
+    private companion object {
+        val ALMATY: ZoneId = ZoneId.of("Asia/Almaty")
+    }
 }

@@ -93,6 +93,11 @@ class OperationHistoryViewModel(
         event: OperationHistoryEvent
     ) {
         when (event) {
+            OperationHistoryEvent.Resume -> {
+                val state = _uiState.value
+                if (!state.isCustomPeriod) selectFilter(currentMonthFilter(state.filters))
+            }
+
             is OperationHistoryEvent.TypeSelected -> {
                 selectFilter(_uiState.value.filters.copy(type = event.type))
             }
@@ -106,12 +111,13 @@ class OperationHistoryViewModel(
             }
 
             OperationHistoryEvent.PeriodFilterReset -> {
-                val period = OperationHistoryFilter.currentMonth(LocalDate.now(clock))
-                selectPeriod(period.dateFrom, period.dateTo)
+                selectPeriod(currentMonthFilter(_uiState.value.filters), isCustomPeriod = false)
             }
 
             is OperationHistoryEvent.PeriodSelected -> {
-                selectPeriod(event.dateFrom, event.dateTo)
+                if (event.dateFrom > event.dateTo) return
+                val filter = _uiState.value.filters.copy(dateFrom = event.dateFrom, dateTo = event.dateTo)
+                selectPeriod(filter, isCustomPeriod = filter != currentMonthFilter(filter))
             }
 
             OperationHistoryEvent.LoadNextPage -> {
@@ -140,20 +146,19 @@ class OperationHistoryViewModel(
         }
     }
 
-    private fun selectPeriod(
-        from: LocalDate,
-        to: LocalDate
-    ) {
-        if (from > to) return
+    private fun currentMonthFilter(
+        filter: OperationHistoryFilter
+    ): OperationHistoryFilter {
         val period = OperationHistoryFilter.currentMonth(LocalDate.now(clock))
-        _uiState.update {
-            it.copy(
-                isPeriodFilterVisible = false,
-                isCustomPeriod =
-                from != period.dateFrom || to != period.dateTo
-            )
-        }
-        selectFilter(_uiState.value.filters.copy(dateFrom = from, dateTo = to))
+        return filter.copy(dateFrom = period.dateFrom, dateTo = period.dateTo)
+    }
+
+    private fun selectPeriod(
+        filter: OperationHistoryFilter,
+        isCustomPeriod: Boolean
+    ) {
+        _uiState.update { it.copy(isPeriodFilterVisible = false, isCustomPeriod = isCustomPeriod) }
+        selectFilter(filter)
     }
 
     private fun selectFilter(
