@@ -321,6 +321,7 @@ fun FillinNavHost(
                         snackbarHostState = snackbar,
                         readOnly = readOnly,
                         onSettingsClick = navigation::openSettings,
+                        onCreateOperationClick = navigation::openOperationCreate,
                         onOperationClick = { operationId, resultKey ->
                             navigation.openOperationDetails(operationId, resultKey, scopeId)
                         },
@@ -459,26 +460,28 @@ fun FillinNavHost(
             }
             entry<AppRoute.OperationCreate>(
                 metadata = metadata {
-                    put(NavDisplay.TransitionKey) { slideNavigation(SlideDirection.Up) }
-                    put(NavDisplay.PopTransitionKey) { slideNavigation(SlideDirection.Down) }
-                    put(NavDisplay.PredictivePopTransitionKey) { slideNavigation(SlideDirection.Down) }
+                    put(NavDisplay.TransitionKey) { slideUpOverCurrentScreen() }
+                    put(NavDisplay.PopTransitionKey) { slideDownOverPreviousScreen() }
+                    put(NavDisplay.PredictivePopTransitionKey) { slideDownOverPreviousScreen() }
                 }
             ) {
                 val models: MainBudgetViewModelStore = viewModel()
                 models.bind(runtime)
                 ActiveBudgetContent(viewModelStoreOwner = models) {
-                    OperationCreateRoute(
-                        onCreateCategory = { kind ->
-                            runtime?.scope?.id?.let { navigation.openOperationCategoryEditor(it, kind) }
-                        },
-                        readOnly = readOnly,
-                        onBack = {
-                            if (navigation.backStack.lastOrNull() == AppRoute.OperationCreate) navigation.back()
-                        },
-                        onCreated = { result ->
-                            runtime?.scope?.id?.let { navigation.operationCreated(result, it) }
-                        }
-                    )
+                    FMTheme(darkTheme = isSystemInDarkTheme()) {
+                        OperationCreateRoute(
+                            onCreateCategory = { kind ->
+                                runtime?.scope?.id?.let { navigation.openOperationCategoryEditor(it, kind) }
+                            },
+                            readOnly = readOnly,
+                            onBack = {
+                                if (navigation.backStack.lastOrNull() == AppRoute.OperationCreate) navigation.back()
+                            },
+                            onCreated = { result ->
+                                runtime?.scope?.id?.let { navigation.operationCreated(result, it) }
+                            }
+                        )
+                    }
                 }
             }
             entry<AppRoute.Categories> {

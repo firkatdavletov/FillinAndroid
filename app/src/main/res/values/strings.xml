@@ -269,6 +269,11 @@
     <string name="planned_operations_error_unknown">Не удалось загрузить запланированные операции</string>
     <string name="operation_create_title">Добавить операцию</string>
     <string name="operation_record_title">Запись операции</string>
+    <string name="operation_record_close">Закрыть запись операции</string>
+    <string name="operation_record_invalid_amount">Введите корректную сумму больше нуля.</string>
+    <string name="operation_record_selected_category">Выбрана категория: %1$s</string>
+    <string name="operation_record_all_categories">Все категории</string>
+    <string name="operation_record_zero" translatable="false">0</string>
     <string name="operation_create_placeholder">Например, кофе 1200</string>
     <string name="operation_create_quick_add">В один клик</string>
     <string name="operation_create_invalid_input">Введите сумму, например: продукты 1200.</string>

@@ -4,7 +4,6 @@ import com.firkat.fillin.feature.categories.domain.model.Category
 import com.firkat.fillin.feature.categories.domain.model.CategoryKind
 import com.firkat.fillin.feature.categories.domain.repository.CategoryUsageRepository
 import com.firkat.fillin.feature.categories.domain.usecase.GetFrequentlyUsedCategories
-import com.firkat.fillin.feature.categories.domain.usecase.GetRecentlyUsedCategories
 import com.firkat.fillin.feature.operationhistory.domain.model.OperationType
 import com.firkat.fillin.feature.operationhistory.domain.repository.NewOperation
 import com.firkat.fillin.feature.operationhistory.domain.repository.OperationHistoryException
@@ -37,13 +36,19 @@ class OperationCreateViewModelTest {
         Dispatchers.resetMain()
     }
 
-    @Test fun `category click saves parsed input offline and closes after local save`() = runTest {
+    @Test fun `category click only selects and save persists the operation offline`() = runTest {
         val repository = FakeOfflineHistory()
         repository.context.value = repository.context.value.copy(isOnline = false)
         val model = model(repository)
         runCurrent()
         model.onEvent(OperationCreateEvent.CreateInputChanged("5000"))
         model.onEvent(OperationCreateEvent.CreateCategoryClicked("expense-category"))
+        assertEquals("expense-category", model.uiState.value.createEditor!!.selectedCategoryId)
+        assertFalse(model.uiState.value.createEditor!!.isSaving)
+        runCurrent()
+        assertNull(repository.created)
+
+        model.onEvent(OperationCreateEvent.CreateSaveClicked)
         assertTrue(model.uiState.value.createEditor!!.isSaving)
         runCurrent()
         assertNull(model.uiState.value.createEditor)
@@ -52,22 +57,17 @@ class OperationCreateViewModelTest {
         assertEquals(LocalDate.of(2026, 10, 24), repository.created!!.occurredOn)
     }
 
-    @Test fun `invalid repeated attempts emit fresh feedback and editing clears highlighting`() = runTest {
+    @Test fun `finishing an invalid amount shows an error and editing clears it`() = runTest {
         val repository = FakeOfflineHistory()
         val model = model(repository)
         runCurrent()
-        model.onEvent(OperationCreateEvent.CreateCategoryClicked("expense-category"))
-        val first = model.uiState.value.createEditor!!
-        assertNotNull(first.inputError)
-        assertEquals(OperationCreateFeedback.InvalidInput, first.feedback)
-        model.onEvent(OperationCreateEvent.CreateFeedbackShown(first.feedbackSequence))
-        assertNull(model.uiState.value.createEditor!!.feedback)
-        model.onEvent(OperationCreateEvent.CreateCategoryClicked("expense-category"))
-        assertEquals(first.feedbackSequence + 1, model.uiState.value.createEditor!!.feedbackSequence)
-        model.onEvent(OperationCreateEvent.CreateFeedbackShown(first.feedbackSequence))
-        assertNotNull(model.uiState.value.createEditor!!.feedback)
+        model.onEvent(OperationCreateEvent.CreateInputChanged("0"))
+        model.onEvent(OperationCreateEvent.CreateInputFinished)
+        assertNotNull(model.uiState.value.createEditor!!.inputError)
+        assertFalse(model.uiState.value.createEditor!!.hasValidAmount)
         model.onEvent(OperationCreateEvent.CreateInputChanged("1200"))
         assertNull(model.uiState.value.createEditor!!.inputError)
+        assertTrue(model.uiState.value.createEditor!!.hasValidAmount)
         assertNull(repository.created)
     }
 
@@ -81,9 +81,12 @@ class OperationCreateViewModelTest {
             assertEquals(OperationCreateFeedback.InvalidCategory, model.uiState.value.createEditor!!.feedback)
             assertNull(repository.created)
         }
+        model.onEvent(OperationCreateEvent.CreateCategoryClicked("expense-category"))
         model.onEvent(OperationCreateEvent.CreateTypeChanged(OperationType.Income))
         assertEquals("1200,0", model.uiState.value.createEditor!!.input)
+        assertNull(model.uiState.value.createEditor!!.selectedCategoryId)
         model.onEvent(OperationCreateEvent.CreateCategoryClicked("income-category"))
+        model.onEvent(OperationCreateEvent.CreateSaveClicked)
         runCurrent()
         assertEquals(OperationType.Income, repository.created!!.type)
     }
@@ -106,8 +109,9 @@ class OperationCreateViewModelTest {
         runCurrent()
         model.onEvent(OperationCreateEvent.CreateInputChanged("1200"))
         model.onEvent(OperationCreateEvent.CreateCategoryClicked("expense-category"))
+        model.onEvent(OperationCreateEvent.CreateSaveClicked)
         runCurrent()
-        model.onEvent(OperationCreateEvent.CreateCategoryClicked("expense-category"))
+        model.onEvent(OperationCreateEvent.CreateSaveClicked)
         model.onEvent(OperationCreateEvent.CreateInputChanged("9999"))
         model.onEvent(OperationCreateEvent.CreateTypeChanged(OperationType.Income))
         model.onEvent(OperationCreateEvent.CreateClosed)
@@ -125,14 +129,16 @@ class OperationCreateViewModelTest {
         runCurrent()
         model.onEvent(OperationCreateEvent.CreateInputChanged("1200"))
         model.onEvent(OperationCreateEvent.CreateCategoryClicked("expense-category"))
+        model.onEvent(OperationCreateEvent.CreateSaveClicked)
         runCurrent()
         val editor = model.uiState.value.createEditor!!
         assertEquals("1200", editor.input)
         assertFalse(editor.isSaving)
         assertNull(editor.inputError)
         assertEquals(OperationCreateFeedback.SaveFailed, editor.feedback)
+        assertEquals("expense-category", editor.selectedCategoryId)
         repository.creationError = null
-        model.onEvent(OperationCreateEvent.CreateCategoryClicked("expense-category"))
+        model.onEvent(OperationCreateEvent.CreateSaveClicked)
         runCurrent()
         assertNull(model.uiState.value.createEditor)
     }
@@ -142,13 +148,14 @@ class OperationCreateViewModelTest {
         val model = model(repository)
         runCurrent()
         model.onEvent(OperationCreateEvent.CreateInputChanged("1200"))
+        model.onEvent(OperationCreateEvent.CreateCategoryClicked("expense-category"))
         repository.context.value = repository.context.value.copy(categories = emptyList())
         runCurrent()
-        model.onEvent(OperationCreateEvent.CreateCategoryClicked("expense-category"))
+        model.onEvent(OperationCreateEvent.CreateSaveClicked)
         assertEquals(OperationCreateFeedback.InvalidCategory, model.uiState.value.createEditor!!.feedback)
         repository.context.value = repository.context.value.copy(initialSyncComplete = false)
         runCurrent()
-        model.onEvent(OperationCreateEvent.CreateCategoryClicked("expense-category"))
+        model.onEvent(OperationCreateEvent.CreateSaveClicked)
         assertEquals(OperationCreateFeedback.Unavailable, model.uiState.value.createEditor!!.feedback)
         assertNull(repository.created)
     }
@@ -169,13 +176,14 @@ class OperationCreateViewModelTest {
         runCurrent()
         assertEquals(LocalDate.of(2026, 10, 24), model.uiState.value.createEditor!!.occurredOn)
         model.onEvent(OperationCreateEvent.CreateInputChanged("1200"))
-        now = midnight.plusSeconds(1)
         model.onEvent(OperationCreateEvent.CreateCategoryClicked("expense-category"))
+        now = midnight.plusSeconds(1)
+        model.onEvent(OperationCreateEvent.CreateSaveClicked)
         runCurrent()
         assertEquals(LocalDate.of(2026, 10, 25), repository.created!!.occurredOn)
     }
 
-    @Test fun `amount rejects text and excess decimals and invalid selection shows an input error`() = runTest {
+    @Test fun `amount rejects text and excess decimals and guards against invalid save`() = runTest {
         val model = model(FakeOfflineHistory())
         runCurrent()
         model.onEvent(OperationCreateEvent.CreateInputChanged("12,50"))
@@ -185,6 +193,7 @@ class OperationCreateViewModelTest {
         }
         model.onEvent(OperationCreateEvent.CreateInputChanged(""))
         model.onEvent(OperationCreateEvent.CreateCategoryClicked("expense-category"))
+        model.onEvent(OperationCreateEvent.CreateSaveClicked)
         assertNotNull(model.uiState.value.createEditor!!.inputError)
     }
 
@@ -206,7 +215,6 @@ class OperationCreateViewModelTest {
         return OperationCreateViewModel(
             history,
             GetFrequentlyUsedCategories(usage),
-            GetRecentlyUsedCategories(usage),
             clock
         )
     }

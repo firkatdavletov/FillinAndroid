@@ -17,7 +17,6 @@ import com.firkat.fillin.feature.categories.domain.usecase.CreateCategory
 import com.firkat.fillin.feature.categories.domain.usecase.DeleteCategory
 import com.firkat.fillin.feature.categories.domain.usecase.GetCategories
 import com.firkat.fillin.feature.categories.domain.usecase.GetFrequentlyUsedCategories
-import com.firkat.fillin.feature.categories.domain.usecase.GetRecentlyUsedCategories
 import com.firkat.fillin.feature.categories.domain.usecase.UpdateCategory
 import com.firkat.fillin.feature.categories.ui.CategoriesViewModel
 import com.firkat.fillin.feature.dashboard.data.repository.OfflineDashboardRepository
@@ -307,12 +306,10 @@ val budgetModule =
                 OfflineCategoryUsageRepository(get<OperationDatabase>().categoryUsage(), get())
             }
             factory { GetFrequentlyUsedCategories(get()) }
-            factory { GetRecentlyUsedCategories(get()) }
             viewModel {
                 com.firkat.fillin.feature.operationhistory.ui.OperationCreateViewModel(
                     history = get(),
-                    frequent = get(),
-                    recent = get()
+                    frequent = get()
                 )
             }
             viewModel { parameters ->

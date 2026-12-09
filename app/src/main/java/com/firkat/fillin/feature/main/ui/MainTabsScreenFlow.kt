@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,6 +28,8 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectableGroup
@@ -42,7 +45,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
@@ -85,15 +87,13 @@ internal enum class MainTab(@param:StringRes val label: Int) : NavKey {
     Dashboard(R.string.navigation_dashboard),
     History(R.string.navigation_history),
     Planned(R.string.navigation_planned),
-    Analytics(R.string.navigation_analytics),
-    AddOperation(R.string.notice);
+    Analytics(R.string.navigation_analytics);
 
     val icon @Composable get() = when (this) {
         Dashboard -> FMIcons.Home
         History -> FMIcons.Operations
         Planned -> FMIcons.Plans
         Analytics -> FMIcons.Analytics
-        AddOperation -> FMIcons.Add
     }
 }
 
@@ -102,6 +102,7 @@ internal fun MainTabsScreenFlow(
     snackbarHostState: SnackbarHostState,
     readOnly: Boolean,
     onSettingsClick: () -> Unit,
+    onCreateOperationClick: () -> Unit,
     onOperationClick: (String, String) -> Unit,
     onEditPlanningRule: (PlanningRule) -> Unit,
     modifier: Modifier = Modifier
@@ -111,20 +112,10 @@ internal fun MainTabsScreenFlow(
     val syncViewModel: BudgetSyncViewModel = koinViewModel()
     val sync by syncViewModel.context.collectAsStateWithLifecycle()
     val canWrite = !readOnly && sync.canWrite
-    val isRecording = backStack.last() == MainTab.AddOperation
-    val selectedTab = backStack.last { it != MainTab.AddOperation } as MainTab
+    val selectedTab = backStack.last() as MainTab
+    val showRecordButton = canWrite && (selectedTab == MainTab.Dashboard || selectedTab == MainTab.History)
     val onRecordClick = {
-        if (canWrite && backStack.last() != MainTab.AddOperation) backStack.add(MainTab.AddOperation)
-    }
-    LaunchedEffect(
-        readOnly,
-        sync.ready,
-        canWrite,
-        isRecording
-    ) {
-        if (isRecording && (readOnly || (sync.ready && !canWrite))) {
-            backStack.removeAt(backStack.lastIndex)
-        }
+        if (showRecordButton && syncViewModel.context.value.canWrite) onCreateOperationClick()
     }
 
     FMTheme(
@@ -138,10 +129,9 @@ internal fun MainTabsScreenFlow(
             bottomBar = {
                 MainTabsBottomBar(
                     selectedTab = selectedTab,
-                    showRecordButton = canWrite && !isRecording,
+                    showRecordButton = showRecordButton,
                     onRecordClick = onRecordClick,
                     onTabClick = { tab ->
-                        if (backStack.last() == MainTab.AddOperation) backStack.removeAt(backStack.lastIndex)
                         if (tab != backStack.last()) {
                             if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
                             if (tab != MainTab.Dashboard) backStack.add(tab)
@@ -196,22 +186,6 @@ internal fun MainTabsScreenFlow(
                     }
                     entry(MainTab.Analytics) {
                         AnalyticsScreen(bottomContentPadding = bottomContentPadding)
-                    }
-                    entry(MainTab.AddOperation) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(bottom = bottomContentPadding)
-                                .padding(16.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = stringResource(MainTab.AddOperation.label),
-                                modifier = Modifier.testTag("main_tab_content"),
-                                style = MaterialTheme.typography.titleMedium,
-                                textAlign = TextAlign.Center
-                            )
-                        }
                     }
                 }
             )
@@ -278,7 +252,10 @@ private fun MainTabsBottomBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+            .windowInsetsPadding(
+                WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout)
+                    .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+            )
             .padding(start = 8.dp, end = 8.dp, bottom = 12.dp),
         contentAlignment = Alignment.BottomCenter
     ) {
@@ -319,7 +296,7 @@ private fun MainTabsBottomBar(
                         .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    MainTab.entries.filter { it != MainTab.AddOperation }.forEach { tab ->
+                    MainTab.entries.forEach { tab ->
                         val selected = tab == selectedTab
                         MainTabsBarItem(
                             label = stringResource(tab.label),
@@ -409,20 +386,20 @@ private fun OperationsTabPreview() {
 @Preview(name = "Plans dark", widthDp = 411, uiMode = UI_MODE_NIGHT_YES)
 @Composable
 private fun PlansTabPreview() {
-    MainTabsBottomBarPreview(MainTab.Planned)
+    MainTabsBottomBarPreview(MainTab.Planned, showRecordButton = false)
 }
 
 @Preview(name = "Analytics", widthDp = 411)
 @Preview(name = "Analytics dark", widthDp = 411, uiMode = UI_MODE_NIGHT_YES)
 @Composable
 private fun AnalyticsTabPreview() {
-    MainTabsBottomBarPreview(MainTab.Analytics)
+    MainTabsBottomBarPreview(MainTab.Analytics, showRecordButton = false)
 }
 
-@Preview(name = "Record", widthDp = 411)
-@Preview(name = "Record dark", widthDp = 411, uiMode = UI_MODE_NIGHT_YES)
+@Preview(name = "Read-only dashboard", widthDp = 411)
+@Preview(name = "Read-only dashboard dark", widthDp = 411, uiMode = UI_MODE_NIGHT_YES)
 @Composable
-private fun RecordScreenBottomBarPreview() {
+private fun ReadOnlyDashboardTabPreview() {
     MainTabsBottomBarPreview(MainTab.Dashboard, showRecordButton = false)
 }
 

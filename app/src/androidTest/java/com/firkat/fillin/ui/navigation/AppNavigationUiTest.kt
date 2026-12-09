@@ -1588,27 +1588,62 @@ class AppNavigationUiTest {
         analytics.assertIsSelected()
     }
 
-    @Test fun recordFabOpensPlaceholderAboveTheSelectedTab() {
+    @Test fun recordFabOpensFullScreenAndBackReturnsToHistory() {
         show(createdBudget = true)
         compose.onNodeWithTag("tab_History").performClick()
         val fab = compose.onNodeWithTag("record_operation_fab")
         val bottomBar = compose.onNodeWithTag("main_tabs_bar")
-        compose.onNodeWithTag("tab_AddOperation").assertDoesNotExist()
         compose.onNodeWithContentDescription("Записать").assertIsDisplayed()
         assertTrue(fab.getUnclippedBoundsInRoot().bottom < bottomBar.getUnclippedBoundsInRoot().top)
 
         fab.performClick()
-        compose.onNodeWithTag("main_tab_content").assertTextEquals("Записать")
-        compose.onNodeWithTag("tab_History").assertIsSelected()
-        fab.assertDoesNotExist()
+        compose.onNodeWithTag("operation_create_screen").assertIsDisplayed()
+        compose.onNodeWithText("Запись операции").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(listOf(AppRoute.Main, AppRoute.OperationCreate), navigation.backStack) }
+        bottomBar.assertDoesNotExist()
 
+        closeSoftKeyboard()
         compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.onNodeWithTag("operation_history_screen").assertIsDisplayed()
         compose.onNodeWithTag("tab_History").assertIsSelected()
         fab.assertIsDisplayed()
         compose.waitUntil(5000) { compose.onAllNodesWithTag("history-create").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("history-create").performClick()
-        compose.onNodeWithTag("main_tab_content").assertTextEquals("Записать")
+        compose.onNodeWithTag("operation_create_screen").assertIsDisplayed()
+    }
+
+    @Test fun recordSlidesOverAStationaryMainScreenInBothDirections() {
+        show(createdBudget = true)
+        val main = compose.onNodeWithTag("main_screen")
+        val bottomBar = compose.onNodeWithTag("main_tabs_bar")
+        val record = compose.onNodeWithTag("operation_create_screen")
+        val mainTop = main.getUnclippedBoundsInRoot().top
+        val bottomBarPosition = bottomBar.getUnclippedBoundsInRoot()
+
+        try {
+            compose.mainClock.autoAdvance = false
+            compose.onNodeWithTag("record_operation_fab").performClick()
+            compose.mainClock.advanceTimeBy(96)
+            assertEquals(mainTop, main.getUnclippedBoundsInRoot().top)
+            assertEquals(bottomBarPosition, bottomBar.getUnclippedBoundsInRoot())
+            assertTrue(record.getUnclippedBoundsInRoot().top > mainTop)
+
+            compose.mainClock.autoAdvance = true
+            record.assertIsDisplayed()
+            assertEquals(mainTop, record.getUnclippedBoundsInRoot().top)
+
+            compose.mainClock.autoAdvance = false
+            compose.onNodeWithContentDescription("Закрыть запись операции").performClick()
+            compose.mainClock.advanceTimeBy(96)
+            assertEquals(mainTop, main.getUnclippedBoundsInRoot().top)
+            assertEquals(bottomBarPosition, bottomBar.getUnclippedBoundsInRoot())
+            assertTrue(record.getUnclippedBoundsInRoot().top > mainTop)
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+
+        record.assertDoesNotExist()
+        main.assertIsDisplayed()
     }
 
     @Test fun selectedMainTabSurvivesActivityRecreation() {
@@ -1661,21 +1696,22 @@ class AppNavigationUiTest {
         compose.onNodeWithTag("main_screen").assertDoesNotExist()
     }
 
-    @Test fun createOperationOpensFromEveryTabAndBackReturnsToThatTab() {
+    @Test fun recordFabIsAvailableOnlyOnDashboardAndHistory() {
         show(createdBudget = true)
-        listOf("Dashboard", "History", "Planned").forEach { tab ->
+        val fab = compose.onNodeWithTag("record_operation_fab")
+        listOf("Planned", "Analytics").forEach { tab ->
             compose.onNodeWithTag("tab_$tab").performClick()
-            compose.onNodeWithTag("tab_AddOperation").assertIsDisplayed().performClick()
-            assertEquals(listOf(AppRoute.Main, AppRoute.OperationCreate), navigation.backStack)
+            fab.assertDoesNotExist()
+        }
+        listOf("Dashboard", "History").forEach { tab ->
+            compose.onNodeWithTag("tab_$tab").performClick()
+            fab.assertIsDisplayed().performClick()
             compose.onNodeWithTag("operation_create_screen").assertIsDisplayed()
-            compose.onNodeWithTag("main_screen").assertDoesNotExist()
             compose.onNodeWithTag("operation-create-input").assertIsDisplayed()
-            compose.onNodeWithTag("tab_AddOperation").assertDoesNotExist()
-            compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+            compose.onNodeWithContentDescription("Закрыть запись операции").performClick()
             compose.waitUntil(5000) { navigation.backStack.toList() == listOf(AppRoute.Main) }
-            assertEquals(listOf(AppRoute.Main), navigation.backStack)
             compose.onNodeWithTag("tab_$tab").assertIsSelected()
-            compose.onNodeWithTag("tab_AddOperation").assertIsDisplayed()
+            fab.assertIsDisplayed()
         }
     }
 
@@ -1688,14 +1724,15 @@ class AppNavigationUiTest {
                     .categories.single { it.name == "Продукты" }
             }
         }
-        compose.onNodeWithTag("tab_AddOperation").performClick()
+        compose.onNodeWithTag("record_operation_fab").performClick()
         compose.onNodeWithTag("operation-create-input").performTextReplacement("42.50")
         closeSoftKeyboard()
-        compose.onNodeWithTag("operation-create-category-list").performScrollToKey("all-${category.id}")
-        compose.onNodeWithTag("operation-create-category-${category.id}").performClick()
+        selectRecordedCategory(category.id)
+        compose.onNodeWithTag("operation-create-category-list").performScrollToKey("save")
+        compose.onNodeWithTag("operation-create-save").performClick()
         compose.waitUntil(5000) { compose.onAllNodesWithTag("tab_Dashboard").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("tab_Dashboard").assertIsSelected()
-        compose.onNodeWithTag("tab_AddOperation").assertIsDisplayed()
+        compose.onNodeWithTag("record_operation_fab").assertIsDisplayed()
         val operation = runBlocking {
             val filter = OperationHistoryFilter.currentMonth(LocalDate.now(java.time.ZoneId.of("Asia/Almaty")))
             withTimeout(5000) { store.observeHistory(filter, 20).first { it.items.isNotEmpty() }.items.single() }
@@ -1720,20 +1757,20 @@ class AppNavigationUiTest {
             val tab = compose.onNodeWithTag("operation-create-type-${type.apiValue}")
             val filter = OperationHistoryFilter.currentMonth(today).copy(type = type)
 
-            compose.onNodeWithTag("tab_AddOperation").performClick()
+            compose.onNodeWithTag("record_operation_fab").performClick()
             tab.performClick().assertIsSelected()
             amountInput.performTextReplacement("42.50")
             closeSoftKeyboard()
 
-            categoryGrid.performScrollToKey("add-category")
-            compose.onNodeWithContentDescription("Создать категорию").assertIsDisplayed().performClick()
+            openRecordedCategoryPicker()
+            compose.onNodeWithTag("operation-create-add-category").assertIsDisplayed().performClick()
             compose.onNodeWithText(if (isIncome) "Доход" else "Расход").assertIsSelected().assertIsNotEnabled()
             compose.onNodeWithText(if (isIncome) "Расход" else "Доход").assertIsNotSelected().assertIsNotEnabled()
             if (isIncome) {
                 compose.onNodeWithContentDescription("Назад").performClick()
                 compose.waitUntil(5000) { navigation.backStack.lastOrNull() == AppRoute.OperationCreate }
-                categoryGrid.performScrollToKey("add-category")
-                compose.onNodeWithContentDescription("Создать категорию").performClick()
+                openRecordedCategoryPicker()
+                compose.onNodeWithTag("operation-create-add-category").performClick()
                 val existingIncome = runBlocking {
                     withTimeout(5000) {
                         store.context.first { context -> context.categories.any { it.kind == kind } }
@@ -1764,8 +1801,9 @@ class AppNavigationUiTest {
             categoryGrid.performScrollToIndex(0)
             tab.assertIsSelected()
             amountInput.assertTextContains("42.50")
-            categoryGrid.performScrollToKey("all-${category.id}")
-            compose.onNodeWithTag("operation-create-category-${category.id}").performClick()
+            selectRecordedCategory(category.id)
+            categoryGrid.performScrollToKey("save")
+            compose.onNodeWithTag("operation-create-save").performClick()
             compose.waitUntil(5000) { navigation.backStack.lastOrNull() == AppRoute.Main }
 
             val operation = runBlocking {
@@ -1782,12 +1820,23 @@ class AppNavigationUiTest {
         compose.onNodeWithTag("tab_History").performClick()
         compose.onNodeWithTag("history-type-INCOME").performClick()
         assertHistoryTypeSelected(OperationType.Income)
-        compose.onNodeWithTag("tab_AddOperation").performClick()
+        compose.onNodeWithTag("record_operation_fab").performClick()
         compose.onNodeWithTag("operation-create-input").performTextInput("42")
         closeSoftKeyboard()
-        compose.onNodeWithContentDescription("Назад").performClick()
+        compose.onNodeWithContentDescription("Закрыть запись операции").performClick()
         compose.onNodeWithTag("tab_History").assertIsSelected()
         assertHistoryTypeSelected(OperationType.Income)
+    }
+
+    private fun openRecordedCategoryPicker() {
+        compose.onNodeWithTag("operation-create-category-list").performScrollToKey("all-categories")
+        compose.onNodeWithTag("operation-create-all-categories").performClick()
+    }
+
+    private fun selectRecordedCategory(id: String) {
+        openRecordedCategoryPicker()
+        compose.onNodeWithTag("operation-create-category-picker").performScrollToKey(id)
+        compose.onNodeWithTag("operation-create-category-$id").performClick()
     }
 
     @Test fun historyFilterSurvivesSwitchingTabsAndAuthentication() {

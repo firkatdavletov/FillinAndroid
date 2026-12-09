@@ -222,7 +222,8 @@ private fun LazyListScope.categorySection(
 internal fun CategoryItem(
     category: Category,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    maxNameLines: Int = 2
 ) {
     Row(
         modifier = modifier
@@ -242,7 +243,7 @@ internal fun CategoryItem(
         ) {
             Text(
                 text = category.name,
-                maxLines = 2,
+                maxLines = maxNameLines,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Medium

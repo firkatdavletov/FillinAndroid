@@ -4,13 +4,9 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
@@ -22,7 +18,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.firkat.fillin.R
 import com.firkat.fillin.feature.categories.data.repository.OfflineCategoryUsageRepository
 import com.firkat.fillin.feature.categories.domain.usecase.GetFrequentlyUsedCategories
-import com.firkat.fillin.feature.categories.domain.usecase.GetRecentlyUsedCategories
 import com.firkat.fillin.feature.operationhistory.data.OfflineTestEnvironment
 import com.firkat.fillin.feature.operationhistory.data.SyntheticSyncApi
 import com.firkat.fillin.feature.operationhistory.data.local.OperationDatabase
@@ -76,27 +71,30 @@ class OfflineOperationEntryTest {
             compose.waitUntil { model.uiState.value.offline.initialSyncComplete }
             compose.runOnIdle { creator = creatorViewModel(env).also { store.put("creator", it) } }
             compose.onNodeWithTag("operation-create-input").performTextInput("10.01")
+            compose.onNodeWithTag("operation-create-all-categories").performScrollTo().performClick()
             compose.onNodeWithTag("operation-create-category-" + api.expenseCategory.id).performClick()
+            compose.onNodeWithTag("operation-create-save").performScrollTo().performClick()
             compose.waitUntil {
                 creator!!.uiState.value.createEditor == null && model.uiState.value.operations.size == 1
             }
-            compose.onNodeWithText("Ожидает отправки").assertIsDisplayed()
+            assertEquals(OperationSyncStatus.Pending, model.uiState.value.operations.single().syncStatus)
             compose.runOnIdle { creator = creatorViewModel(env).also { store.put("creator", it) } }
             compose.onNodeWithTag("operation-create-type-INCOME").performScrollTo().performClick().assertIsSelected()
             compose.onNodeWithTag("operation-create-input").performTextInput("100.02")
+            compose.onNodeWithTag("operation-create-all-categories").performScrollTo().performClick()
             compose.onNodeWithTag("operation-create-category-" + api.incomeCategory.id).performClick()
+            compose.onNodeWithTag("operation-create-save").performScrollTo().performClick()
             compose.waitUntil {
                 creator!!.uiState.value.createEditor == null && model.uiState.value.operations.size == 2
             }
             assertEquals(0, api.postCount)
-            compose.onAllNodesWithText("Ожидает отправки").assertCountEquals(2)
+            assertEquals(List(2) { OperationSyncStatus.Pending }, model.uiState.value.operations.map { it.syncStatus })
             env.connectivity.online.value = true
             runBlocking { env.synchronizer.synchronize() }
             compose.waitUntil {
                 model.uiState.value.operations
                     .all { it.syncStatus == OperationSyncStatus.Synced }
             }
-            compose.onAllNodesWithText("Ожидает отправки").assertCountEquals(0)
             assertEquals(2, model.uiState.value.operations.size)
             assertEquals(2, api.received.size)
         } finally {
@@ -130,7 +128,6 @@ private fun creatorViewModel(
     return OperationCreateViewModel(
         env.repository,
         GetFrequentlyUsedCategories(usage),
-        GetRecentlyUsedCategories(usage),
         OfflineTestEnvironment.CLOCK
     )
 }

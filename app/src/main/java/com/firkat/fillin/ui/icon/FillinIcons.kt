@@ -8,6 +8,7 @@ import com.firkat.fillin.R
 /** Shared vector and bitmap painters. */
 internal object FillinIcons {
     val Add: Painter @Composable get() = painterResource(R.drawable.ic_add_24)
+    val Close: Painter @Composable get() = painterResource(R.drawable.ic_close)
 
     val Wallet: Painter @Composable get() = painterResource(R.drawable.ic_wallet)
     val Cloud: Painter @Composable get() = painterResource(R.drawable.ic_cloud)

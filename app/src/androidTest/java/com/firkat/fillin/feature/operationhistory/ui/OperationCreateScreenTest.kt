@@ -4,13 +4,19 @@ import android.graphics.Bitmap
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.ViewModelStore
@@ -24,10 +30,9 @@ import com.firkat.fillin.feature.categories.domain.model.CategoryIcon
 import com.firkat.fillin.feature.categories.domain.model.CategoryKind
 import com.firkat.fillin.feature.categories.domain.repository.CategoryUsageRepository
 import com.firkat.fillin.feature.categories.domain.usecase.GetFrequentlyUsedCategories
-import com.firkat.fillin.feature.categories.domain.usecase.GetRecentlyUsedCategories
 import com.firkat.fillin.feature.operationhistory.domain.model.*
 import com.firkat.fillin.feature.operationhistory.domain.repository.*
-import com.firkat.fillin.ui.theme.FillinTheme
+import com.firkat.fillin.fmdesignsystem.FMTheme
 import java.io.File
 import java.time.Clock
 import java.time.Instant
@@ -53,37 +58,38 @@ class OperationCreateScreenTest {
         show()
         assertKeyboardVisible()
         compose.onNodeWithTag("operation-create-input").assertIsFocused()
-        compose.onNodeWithTag("operation-create-category-expense-0").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("operation-create-quick-category-expense-0").performScrollTo().assertIsDisplayed()
         screenshot("operation-create-keyboard.png")
     }
 
     @Test fun switchingTypesFiltersCategoriesAndKeepsFocus() {
-        show(withUsage = true)
+        show()
         assertKeyboardVisible()
-        compose.onNodeWithTag("operation-create-frequent-expense-0").assertExists()
-        compose.onNodeWithTag("operation-create-frequent-income-0").assertDoesNotExist()
+        compose.onNodeWithTag("operation-create-quick-category-expense-0").assertExists()
+        compose.onNodeWithTag("operation-create-quick-category-income-0").assertDoesNotExist()
         compose.onNodeWithTag("operation-create-type-INCOME").performClick().assertIsSelected()
-        compose.onNodeWithTag("operation-create-frequent-income-0").assertExists()
-        compose.onNodeWithTag("operation-create-frequent-expense-0").assertDoesNotExist()
+        compose.onNodeWithTag("operation-create-quick-category-income-0").assertExists()
+        compose.onNodeWithTag("operation-create-quick-category-expense-0").assertDoesNotExist()
         compose.onNodeWithTag("operation-create-input").assertIsFocused()
         assertKeyboardVisible()
     }
 
-    @Test fun invalidClickShowsErrorSnackbarAboveCategoriesAndCanBeRetried() {
+    @Test fun invalidAmountDisablesSaveAndShowsInlineError() {
         show()
-        compose.onNodeWithTag("operation-create-category-expense-0").performClick()
-        val message = compose.activity.getString(R.string.operation_create_invalid_input)
-        compose.onNodeWithText(message).assertIsDisplayed()
-        compose.onNodeWithTag("operation-create-input").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Error))
-        screenshot("operation-create-error.png")
-        compose.onNodeWithContentDescription("Закрыть").performClick()
-        compose.onNodeWithTag("operation-create-category-expense-0").performClick()
-        compose.onNodeWithText(message).assertIsDisplayed()
+        val input = compose.onNodeWithTag("operation-create-input")
+        input.performTextReplacement("0")
+        compose.onNodeWithTag("operation-create-quick-category-expense-0").performScrollTo().performClick()
+        input.assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Error))
+        val message = compose.activity.getString(R.string.operation_record_invalid_amount)
+        compose.onNodeWithText(message).assertExists()
+        val save = compose.onNodeWithTag("operation-create-save")
+        save.performScrollTo().assertIsNotEnabled()
         assertTrue(history.created.isEmpty())
-        compose.onNodeWithTag("operation-create-input").performTextReplacement("1200")
-        compose.onNodeWithTag("operation-create-input")
-            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Error))
-        compose.onNodeWithTag("operation-create-category-expense-0").performClick()
+
+        input.performScrollTo().performTextReplacement("1200")
+        input.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Error))
+        compose.onNodeWithTag("operation-create-category-list").performScrollToKey("save")
+        save.performClick()
         compose.waitUntil { model.uiState.value.createEditor == null }
         assertNull(history.created.single().description)
         assertEquals("1200.00", history.created.single().amount.toPlainString())
@@ -92,10 +98,8 @@ class OperationCreateScreenTest {
     @Test fun emptyCategoriesShowExplanationAndKeepInputAvailable() {
         history.context.value = history.context.value.copy(categories = emptyList())
         show()
-        compose.onNodeWithTag("operation-create-no-categories").assertIsDisplayed()
-        compose.onNodeWithText("Все").assertExists()
-        compose.onNodeWithText("Часто используемые").assertDoesNotExist()
-        compose.onNodeWithText("Последние").assertDoesNotExist()
+        compose.onNodeWithTag("operation-create-no-categories").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("operation-create-all-categories").assertExists()
         compose.onNodeWithTag("operation-create-input").assertIsFocused()
     }
 
@@ -103,7 +107,8 @@ class OperationCreateScreenTest {
         show(fontScale = 2f)
         assertKeyboardVisible()
         compose.onNodeWithTag("operation-create-input").assertIsDisplayed()
-        compose.onNodeWithTag("operation-create-category-expense-0").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("operation-create-category-list").performScrollToKey("quick-category-expense-0")
+        compose.onNodeWithTag("operation-create-quick-category-expense-0").assertIsDisplayed()
         screenshot("operation-create-large-font.png")
     }
 
@@ -125,30 +130,48 @@ class OperationCreateScreenTest {
         )
     }
 
-    @Test fun usedSectionsAppearInOrderAndAllContainsTheLastCategory() {
-        show(withUsage = true)
+    @Test fun withoutUsageSevenCategoriesAppearAndAllContainsTheRest() {
+        show()
         closeSoftKeyboard()
-        val list = compose.onNodeWithTag("operation-create-category-list")
-        list.performScrollToKey("section-frequent")
-        val frequent = compose.onNodeWithText("Часто используемые").getBoundsInRoot()
-        val recent = compose.onNodeWithText("Последние").getBoundsInRoot()
-        val all = compose.onNodeWithText("Все").getBoundsInRoot()
-        assertTrue(frequent.top < recent.top && recent.top < all.top)
-        list.performScrollToKey("all-expense-11")
+        val grid = compose.onNodeWithTag("operation-create-category-list")
+        grid.performScrollToKey("quick-category-expense-6")
+        compose.onNodeWithTag("operation-create-quick-category-expense-6").assertIsDisplayed()
+        compose.onNodeWithTag("operation-create-quick-category-expense-7").assertDoesNotExist()
+        compose.onNodeWithTag("operation-create-all-categories").performScrollTo().performClick()
+        compose.onNodeWithTag("operation-create-category-picker").performScrollToKey("expense-11")
         compose.onNodeWithTag("operation-create-category-expense-11").assertIsDisplayed()
+        compose.onNodeWithTag("operation-create-category-income-0").assertDoesNotExist()
+    }
+
+    @Test fun fillsRemainingSlotsOncePerCategoryAfterTheRankedCategories() {
+        show(usedCategoryIndices = listOf(5, 2))
+        closeSoftKeyboard()
+        val grid = compose.onNodeWithTag("operation-create-category-list")
+        grid.performScrollToKey("quick-category-expense-0")
+        val rankedFirst = compose.onNodeWithTag("operation-create-quick-category-expense-5").getUnclippedBoundsInRoot()
+        val rankedSecond = compose.onNodeWithTag("operation-create-quick-category-expense-2").getUnclippedBoundsInRoot()
+        val firstFallback = compose.onNodeWithTag("operation-create-quick-category-expense-0").getUnclippedBoundsInRoot()
+        assertTrue(listOf(rankedFirst, rankedSecond, firstFallback).zipWithNext().all { (first, second) ->
+            first.top < second.top || (first.top == second.top && first.left < second.left)
+        })
+        (0..6).forEach { index ->
+            grid.performScrollToKey("quick-category-expense-$index")
+            compose.onNodeWithTag("operation-create-quick-category-expense-$index").assertIsDisplayed()
+        }
+        compose.onNodeWithTag("operation-create-quick-category-expense-7").assertDoesNotExist()
+        compose.onNodeWithTag("operation-create-all-categories").assertIsDisplayed()
     }
 
     @Test fun categoriesAreDisabledWhileSaving() {
         val context = history.context.value
         val used = context.categories.filter { it.kind == CategoryKind.Expense }.take(1)
         compose.setContent {
-            FillinTheme {
+            FMTheme(darkTheme = false) {
                 OperationCreateScreen(
                     editor = OperationCreateUiState(
                         occurredOn = LocalDate.now(CLOCK),
                         isSaving = true,
-                        frequentlyUsed = used,
-                        recentlyUsed = used
+                        frequentlyUsed = used
                     ),
                     context = context,
                     onEvent = {},
@@ -156,47 +179,72 @@ class OperationCreateScreenTest {
                 )
             }
         }
-        compose.onNodeWithTag("operation-create-frequent-expense-0").assertIsNotEnabled()
-        compose.onNodeWithTag("operation-create-recent-expense-0").assertIsNotEnabled()
-        compose.onNodeWithTag("operation-create-category-expense-0").assertIsNotEnabled()
-        compose.onNodeWithTag("operation-create-category-list").performScrollToKey("add-category")
-        compose.onNodeWithTag("operation-create-add-category").assertIsNotEnabled()
+        compose.onNodeWithTag("operation-create-quick-category-expense-0").assertIsNotEnabled()
+        compose.onNodeWithTag("operation-create-all-categories").assertIsNotEnabled()
+        compose.onNodeWithTag("operation-create-save").performScrollTo().assertIsNotEnabled()
+    }
+
+    @Test fun categoryLabelsFitMoreLettersWhileKeepingOneLine() {
+        val short = "Дом"
+        val medium = "Подработка"
+        val long = "Обслуживание семейного автомобиля"
+        val category = previewOperationCategories().first()
+        compose.setContent {
+            FMTheme(darkTheme = false) {
+                Column(Modifier.width(76.dp)) {
+                    listOf(short, medium, long).forEach { name ->
+                        OperationCategoryTile(category.copy(name = name), false, true, {})
+                    }
+                }
+            }
+        }
+
+        fun layoutOf(name: String): TextLayoutResult {
+            val layouts = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithText(name, useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            return layouts.single()
+        }
+
+        assertFalse(layoutOf(short).isLineEllipsized(0))
+        val compact = layoutOf(medium)
+        assertEquals(1, compact.lineCount)
+        assertFalse(compact.isLineEllipsized(0))
+        val truncated = layoutOf(long)
+        assertEquals(1, truncated.lineCount)
+        assertTrue(truncated.isLineEllipsized(0))
     }
 
     @Test fun emptyCategoryListOffersCreationWithoutAnAmount() {
         var requestedKind: CategoryKind? = null
-        compose.setContent {
-            FillinTheme {
-                OperationCreateScreen(
-                    editor = OperationCreateUiState(type = OperationType.Income, occurredOn = LocalDate.now(CLOCK)),
-                    context = OfflineHistoryContext(categories = emptyList()),
-                    onEvent = {},
-                    onCreateCategory = { requestedKind = it }
-                )
-            }
-        }
+        history.context.value = history.context.value.copy(categories = emptyList())
+        show(onCreateCategory = { requestedKind = it })
+        compose.onNodeWithTag("operation-create-type-INCOME").performClick()
         closeSoftKeyboard()
-        compose.onNodeWithTag("operation-create-category-list").performScrollToKey("add-category")
-        compose.onNodeWithContentDescription("Создать категорию").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("operation-create-all-categories").performScrollTo().performClick()
+        compose.onNodeWithTag("operation-create-add-category").assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals(CategoryKind.Income, requestedKind) }
     }
 
-    @Test fun canSaveFromFullList() = saveFrom("all", "category", "expense-9")
-
-    @Test fun canSaveFromFrequentlyUsed() = saveFrom("frequent", "frequent", "expense-0")
-
-    @Test fun canSaveFromRecentlyUsed() = saveFrom("recent", "recent", "expense-0")
-
-    private fun saveFrom(
-        section: String,
-        tag: String,
-        id: String
-    ) {
-        show(withUsage = true)
+    @Test fun canSaveFromFullList() {
+        show()
         compose.onNodeWithTag("operation-create-input").performTextReplacement("12,50")
-        closeSoftKeyboard()
-        compose.onNodeWithTag("operation-create-category-list").performScrollToKey("$section-$id")
-        compose.onNodeWithTag("operation-create-$tag-$id").performClick()
+        compose.onNodeWithTag("operation-create-all-categories").performScrollTo().performClick()
+        compose.onNodeWithTag("operation-create-category-picker").performScrollToKey("expense-9")
+        compose.onNodeWithTag("operation-create-category-expense-9").performClick()
+        saveSelection("expense-9")
+    }
+
+    @Test fun canSaveFromFrequentlyUsed() {
+        show(usedCategoryIndices = listOf(0))
+        compose.onNodeWithTag("operation-create-input").performTextReplacement("12,50")
+        compose.onNodeWithTag("operation-create-quick-category-expense-0").performScrollTo().performClick().assertIsSelected()
+        saveSelection("expense-0")
+    }
+
+    private fun saveSelection(id: String) {
+        assertTrue(history.created.isEmpty())
+        compose.onNodeWithTag("operation-create-save").performScrollTo().performClick()
         compose.waitUntil { model.uiState.value.createEditor == null }
         assertEquals(id, history.created.single().categoryId)
         assertEquals("12.50", history.created.single().amount.toPlainString())
@@ -215,7 +263,8 @@ class OperationCreateScreenTest {
 
     private fun show(
         fontScale: Float = 1f,
-        withUsage: Boolean = false
+        usedCategoryIndices: List<Int> = emptyList(),
+        onCreateCategory: ((CategoryKind) -> Unit)? = null
     ) {
         compose.activityRule.scenario.onActivity {
             it.enableEdgeToEdge()
@@ -234,18 +283,14 @@ class OperationCreateScreenTest {
                 kind: CategoryKind?,
                 limit: Int
             ) = history.context.map { context ->
-                if (withUsage) {
-                    context.categories.filter { it.kind == kind }.take(minOf(limit, 1))
-                } else {
-                    emptyList()
-                }
+                val categories = context.categories.filter { it.kind == kind }
+                usedCategoryIndices.mapNotNull(categories::getOrNull).take(limit)
             }
         }
         model =
             OperationCreateViewModel(
                 history,
                 GetFrequentlyUsedCategories(usage),
-                GetRecentlyUsedCategories(usage),
                 CLOCK
             )
         models.put("creator", model)
@@ -253,12 +298,20 @@ class OperationCreateScreenTest {
             val state by model.uiState.collectAsStateWithLifecycle()
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
-                FillinTheme { OperationCreateScreen(state.createEditor, state.offline, model::onEvent) }
+                FMTheme(darkTheme = false) {
+                    OperationCreateScreen(
+                        state.createEditor,
+                        state.offline,
+                        model::onEvent,
+                        onCreateCategory = onCreateCategory
+                    )
+                }
             }
         }
         compose.waitUntil {
             val state = model.uiState.value
-            state.offline.initialSyncComplete && (!withUsage || state.createEditor?.recentlyUsed?.isNotEmpty() == true)
+            state.offline.initialSyncComplete &&
+                state.createEditor?.frequentlyUsed?.size == usedCategoryIndices.size
         }
     }
 
